@@ -7,10 +7,15 @@ export function externalHostUrl(href) {
   return url.href;
 }
 
-export async function bootHost({userAgent,href,showExternal,loadHost}) {
-  const demo=new URL(href).searchParams.get('mode')==='demo';
+export async function bootHost({userAgent,href,showExternal,openExternal,loadHost}) {
+  const params=new URL(href).searchParams, demo=params.get('mode')==='demo';
   if(!demo&&/\bLine\//i.test(userAgent)) {
     showExternal();
+    // One navigation only. If LINE keeps the parameterized URL in its webview,
+    // leave the manual controls visible instead of looping or starting OAuth.
+    if(params.get('openExternalBrowser')!=='1') {
+      try { openExternal(externalHostUrl(href)); } catch { /* Manual fallback stays visible. */ }
+    }
     return;
   }
   await loadHost();

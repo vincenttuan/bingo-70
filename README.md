@@ -2,7 +2,9 @@
 
 獨立的紙本賓果活動抽號系統。玩家使用現成 5×5 卡片；主持人透過手機抽出 1–70 不重複號碼，電視顯示動畫、音效與紀錄。
 
-- 主持端（適合從 LINE 分享）：https://vincenttuan.github.io/bingo-70/host.html?openExternalBrowser=1
+- 主持端：https://vincenttuan.github.io/bingo-70/host.html
+  - LINE 開啟一般網址時，頁面會自動嘗試轉交外部瀏覽器；手機預設為 Chrome 即使用 Chrome。若 LINE 阻擋自動切換，可用頁面的開啟／複製按鈕。
+  - 分享時也可加上 `?openExternalBrowser=1`，讓 LINE 在開啟連結時直接請求外部瀏覽器。
 - 電視端：https://vincenttuan.github.io/bingo-70/display.html
 - 操作說明：https://vincenttuan.github.io/bingo-70/docs/guide.html
 - Windows 程式：https://github.com/vincenttuan/bingo-70/releases/latest

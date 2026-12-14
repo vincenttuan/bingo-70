@@ -1,4 +1,4 @@
-import {bootHost,externalHostUrl} from './host-browser.js?v=1.0.9';
+import {bootHost,externalHostUrl} from './host-browser.js?v=1.0.10';
 const $=id=>document.getElementById(id), url=externalHostUrl(location.href);
 $('external-open').href=url;
 $('external-url').value=url;
@@ -17,11 +17,13 @@ try {
     showExternal(){
       $('login').hidden=true;
       $('login-title').textContent='請用外部瀏覽器登入';
-      $('login-intro').textContent='目前在 LINE 內開啟，Google 登入可能停在空白頁。請先開啟 Chrome 或 Safari，再選擇 Google 帳號。';
+      $('login-intro').textContent='目前在 LINE 內開啟，系統會先嘗試轉交外部瀏覽器，再進行 Google 登入。手機預設瀏覽器為 Chrome 時，就會用 Chrome 開啟。';
       $('browser-help').open=true;
       $('connection').textContent='請切換瀏覽器';
+      $('external-status').textContent='若未自動開啟，請按「用外部瀏覽器開啟」，或複製網址貼到 Chrome／Safari。';
     },
-    loadHost:()=>import('./host.js?v=1.0.9')
+    openExternal:href=>location.replace(href),
+    loadHost:()=>import('./host.js?v=1.0.10')
   });
 } catch {
   $('login-error').textContent='頁面載入失敗，請檢查網路並重新整理，或改用外部瀏覽器開啟。';
