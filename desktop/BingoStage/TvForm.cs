@@ -6,7 +6,7 @@ internal sealed class TvForm : Form
  private readonly Label loading=new(){Dock=DockStyle.Fill,Text="正在連接賓果舞台…",TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.White,BackColor=Color.FromArgb(7,19,33),Font=new Font("Microsoft JhengHei UI",24)};
  public bool Ready{get;private set;}public bool AudioLeader{get;private set;}
  public event Action? Escape;public event Action<TvForm,JsonElement>? Message;public event Action? Changed;
- public TvForm(Screen screen){MonitorId=screen.DeviceName;Text="基甸賓果 70 — "+MonitorId;FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;Bounds=screen.Bounds;BackColor=Color.Black;KeyPreview=true;ShowInTaskbar=false;Controls.Add(web);Controls.Add(loading);loading.BringToFront();KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Escape?.Invoke();};}
+ public TvForm(Screen screen){MonitorId=screen.DeviceName;Text="基甸賓果 70 — "+MonitorId;FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;Bounds=screen.Bounds;BackColor=Color.Black;KeyPreview=true;ShowInTaskbar=false;Controls.Add(web);Controls.Add(loading);loading.BringToFront();KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Escape?.Invoke();};VisibleChanged+=(_,_)=>Post(new{type="visibility",visible=Visible});}
  public async Task Initialize(CoreWebView2Environment environment,bool audio)
  {
   AudioLeader=audio;await web.EnsureCoreWebView2Async(environment);if(IsDisposed)return;
@@ -16,7 +16,7 @@ internal sealed class TvForm : Form
   web.CoreWebView2.NewWindowRequested+=(_,e)=>e.Handled=true;
   web.CoreWebView2.NavigationCompleted+=(_,e)=>{if(e.IsSuccess)loading.Visible=false;else{loading.Text="無法載入網頁。請檢查網路。\n按 Esc 返回控制視窗，然後重新載入。";Ready=false;}Changed?.Invoke();};
   web.CoreWebView2.ProcessFailed+=(_,e)=>{Ready=false;loading.Text="顯示程序中斷，請按 Esc 後重新載入。";loading.Visible=true;Program.Log("WebView process failed: "+e.ProcessFailedKind);Changed?.Invoke();};
-  web.CoreWebView2.WebMessageReceived+=(_,e)=>{if(!Allowed(e.Source))return;try{using var doc=JsonDocument.Parse(e.WebMessageAsJson);var msg=doc.RootElement.Clone();if(msg.TryGetProperty("type",out var type)&&type.GetString()=="ready")Ready=true;Message?.Invoke(this,msg);Changed?.Invoke();}catch(JsonException){}};
+  web.CoreWebView2.WebMessageReceived+=(_,e)=>{if(!Allowed(e.Source))return;try{using var doc=JsonDocument.Parse(e.WebMessageAsJson);var msg=doc.RootElement.Clone();if(msg.TryGetProperty("type",out var type)&&type.GetString()=="ready"){Ready=true;Post(new{type="visibility",visible=Visible});}Message?.Invoke(this,msg);Changed?.Invoke();}catch(JsonException){}};
   web.CoreWebView2.Navigate(Program.Site+"display.html?native=1&audio="+(audio?"1":"0")+(Program.Demo?"&mode=demo":""));
  }
  private static bool Allowed(string url)=>Uri.TryCreate(url,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="vincenttuan.github.io"&&u.AbsolutePath.StartsWith("/bingo-70/",StringComparison.Ordinal);

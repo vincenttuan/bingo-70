@@ -9,7 +9,7 @@ internal sealed class Controller : Form
  private bool suspended,closing;private string topology="";
  public Controller(EventWaitHandle wake)
  {
-  Text="基甸賓果 70｜電視控制 v"+Program.Version+(Program.Demo?"【示範】":"");Size=new Size(680,460);MinimumSize=new Size(620,420);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(7,19,33);ForeColor=Color.White;Font=new Font("Microsoft JhengHei UI",11);
+  Text="基甸賓果 70｜電視控制 v"+Program.Version+(Program.Demo?"【示範】":"");Size=new Size(680,460);MinimumSize=new Size(620,420);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(7,19,33);ForeColor=Color.White;Font=new Font("Microsoft JhengHei UI",11);KeyPreview=true;KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Return();};
   var title=new Label{Text="基甸賓果 70",Dock=DockStyle.Top,Height=70,TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Microsoft JhengHei UI",23,FontStyle.Bold)};
   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(16)};
   void Button(string text,Func<Task> fn){var b=new Button{Text=text,AutoSize=true,Height=48,Padding=new Padding(8),BackColor=Color.FromArgb(26,44,64),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.Click+=async(_,_)=>{try{await fn();}catch(Exception e){Program.Report(e);}};bar.Controls.Add(b);}
@@ -22,12 +22,13 @@ internal sealed class Controller : Form
   Button("結束程式",()=>{Close();return Task.CompletedTask;});
   Controls.Add(status);Controls.Add(title);Controls.Add(bar);
   Shown+=async(_,_)=>{try{environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Program.DataFolder,"WebView"));await Reconcile();}catch(Exception e){Program.Report(e);}};
-  timer.Tick+=async(_,_)=>{if(wake.WaitOne(0))Return();var key=Topology();if(key!=topology){topology=key;try{await Reconcile();}catch(Exception e){Program.Log(e.Message);}}RefreshStatus();};timer.Start();
+  timer.Tick+=async(_,_)=>{if(wake.WaitOne(0))BringControl();var key=Topology();if(key!=topology){topology=key;try{await Reconcile();}catch(Exception e){Program.Log(e.Message);}}RefreshStatus();};timer.Start();
   FormClosing+=(_,_)=>{closing=true;timer.Stop();audio.Dispose();foreach(var tv in televisions.Values.ToArray())tv.Close();televisions.Clear();SetThreadExecutionState(0x80000000);};
  }
  private static Screen[] Screens()=>Screen.AllScreens.OrderBy(s=>s.DeviceName,StringComparer.Ordinal).ToArray();
  private static string Topology()=>string.Join("|",Screens().Select(s=>$"{s.DeviceName}:{s.Primary}:{s.Bounds}"));
- private void Return(){suspended=true;audio.Stop();foreach(var tv in televisions.Values)tv.Hide();Show();WindowState=FormWindowState.Normal;Activate();RefreshStatus();}
+ private void BringControl(){Show();WindowState=FormWindowState.Normal;Activate();}
+ private void Return(){suspended=true;audio.Stop();foreach(var tv in televisions.Values)tv.Hide();BringControl();RefreshStatus();}
  private async Task Reconcile()
  {
   if(environment is null||closing)return;await gate.WaitAsync();try{
@@ -44,6 +45,7 @@ internal sealed class Controller : Form
  private void HandleMessage(TvForm tv,JsonElement m)
  {
   if(!m.TryGetProperty("type",out var type))return;
+  if(type.GetString()=="escape"){Return();return;}
   if(type.GetString()=="sound"&&tv.AudioLeader&&!suspended){string kind=m.GetProperty("kind").GetString()??"stop";if(!new[]{"stop","roll","reveal","celebrate","test"}.Contains(kind))return;double volume=m.TryGetProperty("volume",out var v)?v.GetDouble():.65;int duration=m.TryGetProperty("duration",out var d)?(int)d.GetDouble():3000;audio.Play(kind,volume,duration);}
  }
  private void RefreshStatus(){if(closing||IsDisposed)return;status.Text=$"{televisions.Count} 個顯示視窗 · {televisions.Values.Count(t=>t.Ready)} 個已連線\n\n"+(suspended?"顯示已暫停，按「顯示所有選定螢幕」恢復。":"手機登入主持頁後，可開始新局與抽號。")+"\n\n按 Esc 返回此控制視窗。\n聲音使用 Windows 目前選定的音訊輸出。";}

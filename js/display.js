@@ -2,19 +2,19 @@ import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
 import {Sound} from './sound.js';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1', sound=new Sound(), client=crypto.randomUUID();
-let backend,round=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastRollFrame=0,lastCommand='',black=false,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
+let backend,round=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastRollFrame=0,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
 const cells=[];for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='cell';c.textContent=n;cells.push(c);$('grid').append(c);}
 function post(message){if(native)window.chrome.webview.postMessage(message);}
 function audio(kind,duration){if(!settings.sound||black)return;if(native)post({type:'sound',kind,duration:duration||0,volume:settings.volume/100});else{sound.volume=settings.volume/100;sound.play(kind,duration);}}
 function stop(){sound.stop();post({type:'sound',kind:'stop'});}
-async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:true,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&(native?nativeAudio:sound.enabled),kind:native?'exe':'browser'});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
+async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:stageActive&&!black,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&(native?nativeAudio:sound.enabled),kind:native?'exe':'browser'});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
 function celebrate(){clearTimeout(celebrationTimer);$('celebration').hidden=false;audio('celebrate');celebrationTimer=setTimeout(()=>$('celebration').hidden=true,4500);}
 for(let i=0;i<45;i++){const c=document.createElement('i');c.className='confetti';c.style.setProperty('--x',(i*37%100)+'%');c.style.setProperty('--delay',-(i%10)/4+'s');c.style.setProperty('--c',['#ffd77b','#82ead0','#c5adff','#fff'][i%4]);$('celebration').append(c);}
-function setBlack(value){black=value;$('blackout').hidden=value===false;if(value)stop();post({type:'black',value});}
+function setBlack(value){black=value;$('blackout').hidden=value===false;if(value)stop();post({type:'black',value});report();}
 function animate(time){
  if(backend){const now=backend.now(),rolling=round&&now<round.revealAt,numbers=visibleNumbers(round,now),current=numbers.at(-1),key=JSON.stringify([round?.id,numbers,!!rolling]);
  if(rolling){if(!rollingStarted){rollingStarted=true;$('stage').className='stage rolling';audio('roll',round.revealAt-now);}if(time-lastRollFrame>55+Math.max(0,1-(round.revealAt-now)/3000)*110){$('number').textContent=1+Math.floor(Math.random()*70);lastRollFrame=time;}$('number').className='number';$('caption').textContent='幸運號碼，即將揭曉…';}
- if(key!==paintKey){paintKey=key;if(!rolling){$('number').textContent=current||'70';$('number').className='number'+(current?'':' wait');$('caption').textContent=current?(numbers.length===70?'本局號碼已全部開出':`第 ${numbers.length} 個號碼，記得劃記！`):'準備好你的賓果卡';$('stage').className='stage';if(rollingStarted){rollingStarted=false;$('stage').classList.add('reveal');audio('reveal');}}
+ if(key!==paintKey){paintKey=key;if(!rolling){$('number').textContent=current||'—';$('number').className='number'+(current?'':' wait');$('caption').textContent=current?(numbers.length===70?'本局號碼已全部開出':`第 ${numbers.length} 個號碼，記得劃記！`):'準備好你的賓果卡';$('stage').className='stage';if(rollingStarted){rollingStarted=false;$('stage').classList.add('reveal');audio('reveal');}}
  $('count').textContent=numbers.length;$('remaining').textContent=70-numbers.length;for(let i=0;i<70;i++){cells[i].className='cell'+(numbers.includes(i+1)?' hit':'')+(current===i+1?' latest':'');cells[i].setAttribute('aria-label',`${i+1} 號${numbers.includes(i+1)?' 已開出':''}`);}
  $('recent').replaceChildren();const label=document.createElement('span');label.className='recent-label';label.textContent=numbers.length?'最近開出':'一起期待幸運號碼';$('recent').append(label);for(const n of numbers.slice(-5)){const span=document.createElement('span');span.textContent=n;$('recent').append(span);}}
  if(numbers.length!==reportedCount){reportedCount=numbers.length;report();}
@@ -23,7 +23,7 @@ function animate(time){
 }
 $('enable-sound').onclick=async()=>{if(sound.enabled){sound.enabled=false;stop();$('enable-sound').textContent='啟用音效';}else{try{await sound.enable();audio('test');$('enable-sound').textContent='音效已啟用';}catch{$('enable-sound').textContent='音效啟用失敗，請重試';}}report();};
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
-if(native){$('enable-sound').hidden=true;$('fullscreen').hidden=true;window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
+if(native){$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
 try{
  backend=await connect('display');if(backend.demo){$('footer-note').textContent='操作示範 · 只同步此瀏覽器';$('round-label').textContent='DEMO · 示範場次';}
  devicePath=`devices/${backend.user().uid}/${client}`;
