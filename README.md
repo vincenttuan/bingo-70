@@ -47,3 +47,5 @@ npx -y firebase-tools@latest deploy --only database,auth --project gideon-bingo-
 更改白名單時，同時更新 `js/core.js` 和 `scripts/build-rules.mjs`，產生規則後執行權限測試再部署。不要把服務帳號、OAuth token 或登入密碼放進儲存庫。費用防線是保持 Spark 且不連結 Cloud Billing；免費額度用盡會限制服務。
 
 測試結果與實機限制見 [測試紀錄](docs/test-results.md)。
+
+音效來源：使用者提供的「小瑪莉BAR台.rar」中的 Run／Bingo／Bingo2，處理方式與來源紀錄見 [assets/audio/README.md](assets/audio/README.md)。

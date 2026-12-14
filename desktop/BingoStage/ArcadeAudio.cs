@@ -5,7 +5,7 @@ public static class ArcadeAudio
  {
   if(!new[]{"roll","reveal","test","celebrate"}.Contains(kind))throw new ArgumentException("Unknown sound",nameof(kind));
   duration=Math.Clamp(duration,100,5000);int clipMs=duration<=2000?2000:duration<=3000?3000:5000;
-  string name=kind=="roll"?$"arcade-roll-{clipMs}":$"arcade-{kind}";
+  string name=kind=="roll"?$"retro-roll-{clipMs}":$"retro-{kind}";
   using var source=typeof(ArcadeAudio).Assembly.GetManifestResourceStream($"BingoStage.Audio.{name}.wav")??throw new InvalidOperationException("Missing arcade audio asset");
   using var memory=new MemoryStream();source.CopyTo(memory);byte[] input=memory.ToArray();int rate=BitConverter.ToInt32(input,24),total=(input.Length-44)/2;
   int samples=kind=="roll"?Math.Min(total,(int)Math.Round(duration/1000.0*rate)):total,offset=kind=="roll"?total-samples:0;

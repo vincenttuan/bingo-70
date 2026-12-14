@@ -1,0 +1,57 @@
+{
+  "archive": "小瑪莉BAR台.rar",
+  "providedBy": "user",
+  "processing": "Original pitch and speed; mono conversion, leading silence trim, gain and short fades.",
+  "sources": [
+    {
+      "source": "Run.mp3",
+      "sha256": "18a309d3e44c43431294ea450fa0e143e313a83c70fbf8da66f616d87c5c84cc",
+      "trimmedStartMs": 26.417,
+      "gain": 2.889069
+    },
+    {
+      "source": "Bingo.mp3",
+      "sha256": "cd077e098504ba3dd49e570a52e241afb5f8622c31c23a6ce9671a0bd6a1229c",
+      "trimmedStartMs": 33.583,
+      "gain": 2.73602
+    },
+    {
+      "source": "Bingo2.mp3",
+      "sha256": "43cc7b19fce84e4cb8d79ed29917dcd26ef85fc331aecf02321bd7a40ae022b2",
+      "trimmedStartMs": 23.628,
+      "gain": 3.161781
+    }
+  ],
+  "outputs": [
+    {
+      "file": "retro-roll-2000.wav",
+      "seconds": 2.0,
+      "sha256": "515e8977fd525e7cdd50d4c79074410cf041ddbccf0c7212a6e551287a0e9b93"
+    },
+    {
+      "file": "retro-roll-3000.wav",
+      "seconds": 3.0,
+      "sha256": "45b5dc6173a54709bdbf7f5b5a3a0e546511e120edfac05f63344985c3c1bd45"
+    },
+    {
+      "file": "retro-roll-5000.wav",
+      "seconds": 5.0,
+      "sha256": "b350fb19a675a674ac9768681f11ad9a10efe7b953b3f62809603a7364ec2386"
+    },
+    {
+      "file": "retro-reveal.wav",
+      "seconds": 1.8,
+      "sha256": "32153eb7d837912e619e8fda81e6fa56d7b1fce6ed7be8982f0c9fc7535ac71c"
+    },
+    {
+      "file": "retro-test.wav",
+      "seconds": 3.8,
+      "sha256": "fe9774de3cd6e35586ebc14bfe203c50e45374be8b879a4b3bf092f4fb6083cb"
+    },
+    {
+      "file": "retro-celebrate.wav",
+      "seconds": 4.8,
+      "sha256": "a240989513d556ac7041dfac6b51d9ae1493ef9cda836cb575187fa4ad91b391"
+    }
+  ]
+}

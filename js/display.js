@@ -1,7 +1,7 @@
 import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
-import {wheelPosition} from './wheel.js?v=1.0.4';
-import {Sound} from './sound.js?v=1.0.4';
+import {wheelPosition} from './wheel.js?v=1.0.5';
+import {Sound} from './sound.js?v=1.0.5';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1',webAudio=!native||params.get('sound')==='web', sound=new Sound(), client=crypto.randomUUID();
 let backend,round=null,drawAudio=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -18,7 +18,7 @@ function audioStatus(){if(!webAudio)return;$('enable-sound').textContent=sound.r
 async function enableAudio(){try{await sound.enable();$('audio-start').hidden=true;audio('test');audioStatus();}catch(e){$('audio-start-error').textContent=e.message;$('audio-start').hidden=false;}report();}
 function stop(){drawAudio=null;sound.stop();post({type:'sound',kind:'stop'});}
 async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:stageActive&&!black,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&settings.volume>0&&(native?(nativeAudio&&(!webAudio||sound.ready)):sound.ready),kind:native?'exe':'browser'});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
-function celebrate(){clearTimeout(celebrationTimer);$('celebration').hidden=false;audio('celebrate');celebrationTimer=setTimeout(()=>$('celebration').hidden=true,4500);}
+function celebrate(){clearTimeout(celebrationTimer);$('celebration').hidden=false;audio('celebrate');celebrationTimer=setTimeout(()=>$('celebration').hidden=true,5000);}
 for(let i=0;i<45;i++){const c=document.createElement('i');c.className='confetti';c.style.setProperty('--x',(i*37%100)+'%');c.style.setProperty('--delay',-(i%10)/4+'s');c.style.setProperty('--c',['#ffd77b','#82ead0','#c5adff','#fff'][i%4]);$('celebration').append(c);}
 function setBlack(value){black=value;$('blackout').hidden=value===false;if(value)stop();post({type:'black',value});report();}
 function startDrawAudio(){
