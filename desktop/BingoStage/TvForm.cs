@@ -10,17 +10,17 @@ internal sealed class TvForm : Form
  public async Task Initialize(CoreWebView2Environment environment,bool audio)
  {
   AudioLeader=audio;await web.EnsureCoreWebView2Async(environment);if(IsDisposed)return;
-  web.CoreWebView2.IsMuted=true;web.CoreWebView2.Settings.AreDefaultContextMenusEnabled=false;web.CoreWebView2.Settings.IsStatusBarEnabled=false;web.CoreWebView2.Settings.AreDevToolsEnabled=false;web.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled=false;
+  web.CoreWebView2.IsMuted=!audio;web.CoreWebView2.Settings.AreDefaultContextMenusEnabled=false;web.CoreWebView2.Settings.IsStatusBarEnabled=false;web.CoreWebView2.Settings.AreDevToolsEnabled=false;web.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled=false;
   web.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape){e.Handled=true;e.SuppressKeyPress=true;BeginInvoke(()=>Escape?.Invoke());}};
   web.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Allowed(e.Uri)){e.Cancel=true;return;}Ready=false;loading.Text="正在載入賓果舞台…";loading.Visible=true;Changed?.Invoke();};
   web.CoreWebView2.NewWindowRequested+=(_,e)=>e.Handled=true;
   web.CoreWebView2.NavigationCompleted+=(_,e)=>{if(e.IsSuccess)loading.Visible=false;else{loading.Text="無法載入網頁。請檢查網路。\n按 Esc 返回控制視窗，然後重新載入。";Ready=false;}Changed?.Invoke();};
   web.CoreWebView2.ProcessFailed+=(_,e)=>{Ready=false;loading.Text="顯示程序中斷，請按 Esc 後重新載入。";loading.Visible=true;Program.Log("WebView process failed: "+e.ProcessFailedKind);Changed?.Invoke();};
   web.CoreWebView2.WebMessageReceived+=(_,e)=>{if(!Allowed(e.Source))return;try{using var doc=JsonDocument.Parse(e.WebMessageAsJson);var msg=doc.RootElement.Clone();if(msg.TryGetProperty("type",out var type)&&type.GetString()=="ready"){Ready=true;Post(new{type="visibility",visible=Visible});}Message?.Invoke(this,msg);Changed?.Invoke();}catch(JsonException){}};
-  web.CoreWebView2.Navigate(Program.Site+"display.html?native=1&audio="+(audio?"1":"0")+(Program.Demo?"&mode=demo":""));
+  web.CoreWebView2.Navigate(Program.Site+"display.html?native=1&sound=web&audio="+(audio?"1":"0")+(Program.Demo?"&mode=demo":""));
  }
  private static bool Allowed(string url)=>Uri.TryCreate(url,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="vincenttuan.github.io"&&u.AbsolutePath.StartsWith("/bingo-70/",StringComparison.Ordinal);
- public void SetAudio(bool value){AudioLeader=value;Post(new{type="audio",enabled=value});}
+ public void SetAudio(bool value){AudioLeader=value;if(web.CoreWebView2 is not null)web.CoreWebView2.IsMuted=!value;Post(new{type="audio",enabled=value});}
  public void Black(bool value)=>Post(new{type="black",value});
  private void Post(object value){if(web.CoreWebView2 is not null)web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value));}
  public void Reload(){Ready=false;if(web.CoreWebView2 is not null)web.CoreWebView2.Reload();}

@@ -21,7 +21,7 @@ internal sealed class Controller : Form
   Button("手機主持網址",()=>{MessageBox.Show(Program.Site+"host.html\n\n請在手機 Chrome 或 Safari 開啟。\n登入後按「接手主持」，即可開始新局。","手機主持網址");return Task.CompletedTask;});
   Button("結束程式",()=>{Close();return Task.CompletedTask;});
   Controls.Add(status);Controls.Add(title);Controls.Add(bar);
-  Shown+=async(_,_)=>{try{environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Program.DataFolder,"WebView"));await Reconcile();}catch(Exception e){Program.Report(e);}};
+  Shown+=async(_,_)=>{try{environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Program.DataFolder,"WebView"),new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));await Reconcile();}catch(Exception e){Program.Report(e);}};
   timer.Tick+=async(_,_)=>{if(wake.WaitOne(0))BringControl();var key=Topology();if(key!=topology){topology=key;try{await Reconcile();}catch(Exception e){Program.Log(e.Message);}}RefreshStatus();};timer.Start();
   FormClosing+=(_,_)=>{closing=true;timer.Stop();audio.Dispose();foreach(var tv in televisions.Values.ToArray())tv.Close();televisions.Clear();SetThreadExecutionState(0x80000000);};
  }

@@ -1,5 +1,15 @@
 # 測試紀錄
 
+## 音畫起始同步（v1.0.4）
+
+- 收到開獎資料後，立即預排跑燈音與揭曉音；依音訊輸出時戳（不支援時改用輸出延遲估計）對齊第一個動畫畫格，保持原本伺服器揭曉時間。
+- 晚加入依原始 2／3／5 秒音檔定位，並補一個短起音，避免從音符間的空白開始；靜音、黑幕與重開局會取消已排定音效。
+- 新版 EXE 使用相同 Web Audio 時鐘，僅一個顯示視窗輸出聲音，移除每次開獎經原生訊息轉送、轉換 WAV 及 SoundPlayer 載入的延遲。舊版 EXE 保持原本播放方式。
+- 新增 6 項排程測試：估計延遲、輸出時戳、舊裝置回退、晚加入、取消、接近揭曉；JavaScript 共 26 項通過。Windows x64 EXE 編譯成功。
+- 瀏覽器 3 秒與 5 秒抽號實測，第一個動畫更新與音訊預定輸出時間差約 13.75ms／2.61ms；結果與歷史一致。2 秒靜音抽號仍正常，主控台無錯誤。這是軟體排程量測，並非喇叭聲音或實體電視延遲量測。
+- API 參考：[MDN getOutputTimestamp](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/getOutputTimestamp)、[MDN outputLatency](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/outputLatency)。
+
+
 ## 小瑪莉跑燈與音效（v1.0.3）
 
 - 70 號雙圈跑燈由快到慢，揭曉號碼放大保留在中央，右側保留完整開獎紀錄。

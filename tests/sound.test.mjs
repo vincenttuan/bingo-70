@@ -13,3 +13,33 @@ test('autoplay does not block page when resume waits for gesture',()=>{const ctx
 test('missing audio asset is surfaced and retry can recover',async()=>{let broken=true;const sound=new Sound(()=>context(),(ctx,name)=>broken?Promise.reject(Error('missing WAV')):loadClip(ctx,name));await assert.rejects(()=>sound.enable(),/missing WAV/);assert.equal(sound.ready,false);assert.equal(sound.error,'missing WAV');broken=false;await sound.enable();assert.equal(sound.ready,true);assert.equal(sound.error,'');});
 test('late display joins the last part of a roll and stops it at reveal',async()=>{const ctx=context(),sound=make(ctx);await sound.enable();sound.play('roll',2800);const roll=sound.nodes[0];assert.equal(ctx.starts[0].buffer.name,'arcade-roll-3000');assert.ok(Math.abs(ctx.starts[0].offset-.2)<.001);sound.play('reveal');assert.equal(roll.stopped,true);assert.equal(ctx.starts[1].buffer.name,'arcade-reveal');});
 test('all arcade assets are valid non-silent bounded PCM with expected duration',()=>{for(const [name,duration] of [['arcade-roll-2000',2],['arcade-roll-3000',3],['arcade-roll-5000',5],['arcade-reveal',1.2],['arcade-test',3.2],['arcade-celebrate',2.8]]){const wav=readFileSync(new URL(`../assets/audio/${name}.wav`,import.meta.url));assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.toString('ascii',8,16),'WAVEfmt ');assert.equal(wav.readUInt32LE(24),44100);assert.equal(wav.readUInt16LE(34),16);assert.equal(wav.readUInt32LE(40),wav.length-44);assert.equal((wav.length-44)/88200,duration);let energy=0,peak=0;for(let i=44;i<wav.length;i+=2){const value=wav.readInt16LE(i)/32768;energy+=value*value;peak=Math.max(peak,Math.abs(value));}assert.ok(peak>.35&&peak<.92,`${name} peak ${peak}`);assert.ok(Math.sqrt(energy/((wav.length-44)/2))>.02,`${name} is too quiet`);}});
+
+test('draw schedules roll and reveal together and holds visuals until audible onset',async()=>{
+ const ctx=context();ctx.baseLatency=.01;ctx.outputLatency=.12;const sound=make(ctx);await sound.enable();
+ const plan=sound.scheduleDraw(3000,2800,1000);
+ assert.ok(Math.abs(plan.visualAt-1150)<.001);assert.ok(Math.abs(plan.revealAt-3800)<.001);
+ assert.equal(ctx.starts[0].buffer.name,'arcade-roll-3000');assert.ok(Math.abs(ctx.starts[0].t-10.02)<.001);
+ assert.ok(Math.abs(ctx.starts[0].offset-.35)<.001);
+ const reveal=ctx.starts.at(-1);assert.equal(reveal.buffer.name,'arcade-reveal');assert.ok(Math.abs(reveal.t+.13-12.8)<.001);
+});
+test('output timestamp maps audio time to the visual clock',async()=>{
+ const ctx=context();ctx.getOutputTimestamp=()=>({contextTime:9.88,performanceTime:980});const sound=make(ctx);await sound.enable();
+ assert.ok(Math.abs(sound.outputDelay(1000)-.1)<.001);
+ assert.ok(Math.abs(sound.scheduleDraw(2000,1900,1000).visualAt-1120)<.001);
+});
+test('unsupported or stale timestamps fall back to bounded device latency',async()=>{
+ const ctx=context();ctx.baseLatency=.02;ctx.outputLatency=.08;ctx.getOutputTimestamp=()=>({contextTime:0,performanceTime:0});const sound=make(ctx);await sound.enable();assert.ok(Math.abs(sound.outputDelay(5000)-.1)<.001);
+ ctx.getOutputTimestamp=()=>({contextTime:1,performanceTime:100});assert.ok(Math.abs(sound.outputDelay(5000)-.1)<.001);ctx.outputLatency=20;assert.equal(sound.outputDelay(5000),.5);
+});
+test('late join retains the original 5 second clip and does not restart the draw',async()=>{
+ const ctx=context(),sound=make(ctx);await sound.enable();const plan=sound.scheduleDraw(5000,1800,2000);
+ assert.equal(ctx.starts[0].buffer.name,'arcade-roll-5000');assert.ok(ctx.starts[0].offset>3.2);assert.ok(Math.abs(plan.revealAt-3800)<.001);
+});
+test('mute or reset cancels both queued roll and reveal; blocked audio never holds the visual',async()=>{
+ const ctx=context(),sound=make(ctx);assert.equal(sound.scheduleDraw(3000,3000,0),null);await sound.enable();sound.scheduleDraw(3000,3000,0);
+ const queued=[...sound.nodes];sound.disable();assert.ok(queued.every(n=>n.stopped));assert.equal(sound.nodes.length,0);assert.equal(sound.scheduleDraw(3000,3000,0),null);
+});
+test('nearly finished draw schedules no invalid negative-length roll',async()=>{
+ const ctx=context();ctx.outputLatency=.2;const sound=make(ctx);await sound.enable();const plan=sound.scheduleDraw(3000,10,1000);
+ assert.equal(ctx.starts.length,1);assert.equal(ctx.starts[0].buffer.name,'arcade-reveal');assert.ok(plan.visualAt>=1000);assert.equal(sound.scheduleDraw(3000,0,1000),null);
+});
