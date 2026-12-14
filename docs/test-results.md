@@ -1,5 +1,13 @@
 # 測試紀錄
 
+## LINE 登入引導（主持網頁 v1.0.9）
+
+- 在載入 Firebase 登入程式前偵測 LINE，改顯示外部瀏覽器開啟、複製網址及手動操作引導；不自動重新導向，避免循環。分享網址加入 LINE 官方 openExternalBrowser=1 參數。
+- JavaScript 共 35 項通過，新增 Android／iPhone LINE、外部參數仍在 LINE、一般 Chrome／Safari、示範模式與網址處理測試。語法、連結、專案隔離檢查通過。
+- 瀏覽器以測試頁模擬 LINE user agent，確認不出現 Google 登入按鈕；390px 手機寬度正常。驗證剪貼簿不可用時選取網址備援、一般瀏覽器複製成功、外部連結回到登入頁及示範主持頁正常；主控台無錯誤。
+- 未在實體手機 LINE 完成 Google 帳號登入；實際跨 App 切換需在手機確認。本次未修改 Firebase 權限、遊戲進度或 EXE。
+- 依據：https://developers.line.biz/en/docs/messaging-api/using-line-url-scheme/#opening-a-url-in-an-external-browser
+
 ## 開獎聲恢復一次（v1.0.8）
 
 - Bingo 開獎聲恢復單次 1.8 秒；試聽為 2 秒跑燈接單次開獎，共 3.8 秒。網頁音檔快取版本與 EXE 內建音檔同步更新。

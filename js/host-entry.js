@@ -1,0 +1,31 @@
+import {bootHost,externalHostUrl} from './host-browser.js?v=1.0.9';
+const $=id=>document.getElementById(id), url=externalHostUrl(location.href);
+$('external-open').href=url;
+$('external-url').value=url;
+$('external-copy').onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText(url);
+    $('external-status').textContent='已複製。請開啟 Chrome 或 Safari，貼上網址後登入。';
+  } catch {
+    $('external-url').focus();$('external-url').select();
+    $('external-url').setSelectionRange(0,url.length);
+    $('external-status').textContent='請長按已選取的網址並複製，再貼到 Chrome 或 Safari。';
+  }
+};
+try {
+  await bootHost({userAgent:navigator.userAgent,href:location.href,
+    showExternal(){
+      $('login').hidden=true;
+      $('login-title').textContent='請用外部瀏覽器登入';
+      $('login-intro').textContent='目前在 LINE 內開啟，Google 登入可能停在空白頁。請先開啟 Chrome 或 Safari，再選擇 Google 帳號。';
+      $('browser-help').open=true;
+      $('connection').textContent='請切換瀏覽器';
+    },
+    loadHost:()=>import('./host.js?v=1.0.9')
+  });
+} catch {
+  $('login-error').textContent='頁面載入失敗，請檢查網路並重新整理，或改用外部瀏覽器開啟。';
+  $('connection').textContent='載入失敗';
+  $('login').textContent='重新整理後重試';
+  $('browser-help').open=true;
+}

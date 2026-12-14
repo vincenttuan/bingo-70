@@ -88,7 +88,7 @@ $('repair-open').onclick=()=>{try{requireControl();if(round&&backend.now()<round
 $('repair-reload').onclick=()=>{try{requireControl();loadRepair();}catch(e){toast(explain(e));}};
 $('repair-cancel').onclick=()=>$('repair-dialog').close();
 $('repair-save').onclick=()=>action(saveRepair);
-$('login').onclick=()=>action(async()=>{$('login-error').textContent='';await backend.login();});
+$('login').onclick=()=>action(async()=>{$('login-error').textContent='';try{await backend.login();}catch(e){$('login-error').textContent=explain(e);$('browser-help').open=true;throw e;}});
 $('logout').onclick=()=>action(async()=>{if(controlling()&&backend.connected())await backend.transact('control',c=>c?.client===client?null:undefined);await backend.logout();});
 $('takeover').onclick=()=>action(async()=>{if(!control||await confirmAction('接手主持','原裝置將停止操作。已開出的號碼與本局進度會保留。'))await claim(true);});
 $('draw').onclick=()=>action(()=>changeRound(false));
