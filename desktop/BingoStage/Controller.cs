@@ -6,20 +6,21 @@ internal sealed class Controller : Form
  private readonly Settings settings=Settings.Load();private readonly Dictionary<string,TvForm> televisions=[];private readonly AudioEngine audio=new();
  private readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.FromArgb(255,215,123),Padding=new Padding(20),Font=new Font("Microsoft JhengHei UI",13)};
  private readonly System.Windows.Forms.Timer timer=new(){Interval=1000};private readonly SemaphoreSlim gate=new(1,1);private CoreWebView2Environment? environment;
- private bool suspended,closing;private string topology="";
+ private bool audioEnabled=true,suspended,closing;private readonly Button audioToggle,testSound;private string topology="";
  public Controller(EventWaitHandle wake)
  {
-  Text="基甸賓果 70｜電視控制 v"+Program.Version+(Program.Demo?"【示範】":"");Size=new Size(680,460);MinimumSize=new Size(620,420);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(7,19,33);ForeColor=Color.White;Font=new Font("Microsoft JhengHei UI",11);KeyPreview=true;KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Return();};
+  Text="基甸賓果 70｜電視控制 v"+Program.Version+(Program.Demo?"【示範】":"");Size=new Size(720,520);MinimumSize=new Size(680,480);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(7,19,33);ForeColor=Color.White;Font=new Font("Microsoft JhengHei UI",11);KeyPreview=true;KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Return();};
   var title=new Label{Text="基甸賓果 70",Dock=DockStyle.Top,Height=70,TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Microsoft JhengHei UI",23,FontStyle.Bold)};
   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(16)};
-  void Button(string text,Func<Task> fn){var b=new Button{Text=text,AutoSize=true,Height=48,Padding=new Padding(8),BackColor=Color.FromArgb(26,44,64),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.Click+=async(_,_)=>{try{await fn();}catch(Exception e){Program.Report(e);}};bar.Controls.Add(b);}
-  Button("顯示所有選定螢幕",async()=>{suspended=false;await Reconcile();foreach(var tv in televisions.Values){tv.Show();tv.Black(false);}});
-  Button("黑幕",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Black(true);return Task.CompletedTask;});
-  Button("重新載入",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Reload();return Task.CompletedTask;});
-  Button("測試音效",()=>{audio.Play("test");return Task.CompletedTask;});
-  Button("螢幕設定",async()=>{Configure();await Reconcile();});
-  Button("手機主持網址",()=>{MessageBox.Show(Program.Site+"host.html\n\n請在手機 Chrome 或 Safari 開啟。\n登入後按「接手主持」，即可開始新局。","手機主持網址");return Task.CompletedTask;});
-  Button("結束程式",()=>{Close();return Task.CompletedTask;});
+  Button AddButton(string text,Func<Task> fn){var b=new Button{Text=text,AutoSize=true,Height=48,Padding=new Padding(8),BackColor=Color.FromArgb(26,44,64),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.Click+=async(_,_)=>{try{await fn();}catch(Exception e){Program.Report(e);}};bar.Controls.Add(b);return b;}
+  AddButton("顯示所有選定螢幕",async()=>{suspended=false;await Reconcile();foreach(var tv in televisions.Values){tv.Show();tv.Black(false);}});
+  AddButton("黑幕",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Black(true);return Task.CompletedTask;});
+  AddButton("重新載入",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Reload();return Task.CompletedTask;});
+  audioToggle=AddButton("關閉音效",()=>{SetAudioEnabled(!audioEnabled);return Task.CompletedTask;});
+  testSound=AddButton("測試音效",()=>{if(audioEnabled)audio.Play("test");return Task.CompletedTask;});
+  AddButton("螢幕設定",async()=>{Configure();await Reconcile();});
+  AddButton("手機主持網址",()=>{MessageBox.Show(Program.Site+"host.html\n\n請在手機 Chrome 或 Safari 開啟。\n登入後按「接手主持」，即可開始新局。","手機主持網址");return Task.CompletedTask;});
+  AddButton("結束程式",()=>{Close();return Task.CompletedTask;});
   Controls.Add(status);Controls.Add(title);Controls.Add(bar);
   Shown+=async(_,_)=>{try{environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Program.DataFolder,"WebView"),new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));await Reconcile();}catch(Exception e){Program.Report(e);}};
   timer.Tick+=async(_,_)=>{if(wake.WaitOne(0))BringControl();var key=Topology();if(key!=topology){topology=key;try{await Reconcile();}catch(Exception e){Program.Log(e.Message);}}RefreshStatus();};timer.Start();
@@ -37,18 +38,25 @@ internal sealed class Controller : Form
    // If an external display disappears mid-event, do not unexpectedly cover the primary.
    if(screens.Length==1&&topology.Length>0&&!televisions.ContainsKey(screens[0].DeviceName))suspended=true;
    foreach(var id in ids){if(closing)break;var screen=screens.Single(s=>s.DeviceName==id);if(!televisions.TryGetValue(id,out var tv)){
-    tv=new TvForm(screen);tv.Escape+=Return;tv.Message+=HandleMessage;tv.Changed+=RefreshStatus;televisions.Add(id,tv);if(!suspended)tv.Show();await tv.Initialize(environment,id==ids.FirstOrDefault());
-   }else{tv.Bounds=screen.Bounds;tv.SetAudio(id==ids.FirstOrDefault());if(!suspended)tv.Show();}}
+    tv=new TvForm(screen);tv.Escape+=Return;tv.Message+=HandleMessage;tv.Changed+=RefreshStatus;televisions.Add(id,tv);if(!suspended)tv.Show();await tv.Initialize(environment,audioEnabled&&id==ids.FirstOrDefault());
+   }else{tv.Bounds=screen.Bounds;tv.SetAudio(audioEnabled&&id==ids.FirstOrDefault());if(!suspended)tv.Show();}}
    topology=Topology();SetThreadExecutionState(0x80000003);RefreshStatus();
   }finally{gate.Release();}
+ }
+ private void SetAudioEnabled(bool enabled)
+ {
+  audioEnabled=enabled;if(!enabled)audio.Stop();
+  var leader=televisions.Keys.OrderBy(id=>id,StringComparer.Ordinal).FirstOrDefault();
+  foreach(var (id,tv) in televisions)tv.SetAudio(enabled&&id==leader);
+  audioToggle.Text=enabled?"關閉音效":"啟動音效";testSound.Enabled=enabled;RefreshStatus();
  }
  private void HandleMessage(TvForm tv,JsonElement m)
  {
   if(!m.TryGetProperty("type",out var type))return;
   if(type.GetString()=="escape"){Return();return;}
-  if(type.GetString()=="sound"&&tv.AudioLeader&&!suspended){string kind=m.GetProperty("kind").GetString()??"stop";if(!new[]{"stop","roll","reveal","celebrate","test"}.Contains(kind))return;double volume=m.TryGetProperty("volume",out var v)?v.GetDouble():.65;int duration=m.TryGetProperty("duration",out var d)?(int)d.GetDouble():3000;audio.Play(kind,volume,duration);}
+  if(type.GetString()=="sound"&&audioEnabled&&tv.AudioLeader&&!suspended){string kind=m.GetProperty("kind").GetString()??"stop";if(!new[]{"stop","roll","reveal","celebrate","test"}.Contains(kind))return;double volume=m.TryGetProperty("volume",out var v)?v.GetDouble():.65;int duration=m.TryGetProperty("duration",out var d)?(int)d.GetDouble():3000;audio.Play(kind,volume,duration);}
  }
- private void RefreshStatus(){if(closing||IsDisposed)return;status.Text=$"{televisions.Count} 個顯示視窗 · {televisions.Values.Count(t=>t.Ready)} 個已連線\n\n"+(suspended?"顯示已暫停，按「顯示所有選定螢幕」恢復。":"手機登入主持頁後，可開始新局與抽號。")+"\n\n按 Esc 返回此控制視窗。\n聲音使用 Windows 目前選定的音訊輸出。";}
+ private void RefreshStatus(){if(closing||IsDisposed)return;status.Text=$"{televisions.Count} 個顯示視窗 · {televisions.Values.Count(t=>t.Ready)} 個已連線\n\n"+(suspended?"顯示已暫停，按「顯示所有選定螢幕」恢復。":"手機登入主持頁後，可開始新局與抽號。")+$"\n\n音效：{(audioEnabled?"已啟動":"已關閉")}（本次啟動預設開啟）"+"\n按 Esc 返回此控制視窗。\n聲音使用 Windows 目前選定的音訊輸出。";}
  private void Configure()
  {
   var screens=Screens();using var dialog=new Form{Text="賓果輸出螢幕",Size=new Size(530,400),StartPosition=FormStartPosition.CenterParent,Font=Font};

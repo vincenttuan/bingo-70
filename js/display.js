@@ -12,8 +12,8 @@ const cells=[];for(let n=1;n<=70;n++){const c=document.createElement('div');c.cl
 function post(message){if(native)window.chrome.webview.postMessage(message);}
 function audio(kind,duration){if(!settings.sound||settings.volume<=0||black||!stageActive)return false;if(!webAudio){post({type:'sound',kind,duration:duration||0,volume:settings.volume/100});return true;}sound.volume=settings.volume/100;drawAudio=null;return sound.play(kind,duration);}
 function audioStatus(){if(!webAudio)return;$('enable-sound').textContent=sound.ready?'關閉本機音效':'啟用音效';$('audio-notice').hidden=false;
- const message=sound.error?sound.error:!settings.sound?'主持人已關閉音效，請在手機「抽號與音效設定」開啟。':settings.volume<=0?'主持人設定的音量為 0，請在手機提高音量。':!sound.enabled?'本機音效已關閉，按「啟用音效」可恢復。':sound.ready?'小瑪莉音效已啟用 · 可按「試聽音效」。若聽不到，請檢查分頁靜音與電腦音訊輸出。':sound.ctx?.state==='running'?'正在載入小瑪莉音效…':'音效預設開啟；瀏覽器需要你在這台螢幕點一下，即可啟用。';
- $('audio-status').textContent=message;$('audio-notice').classList.toggle('audio-ready',!!sound.ready&&settings.sound&&settings.volume>0);$('test-sound').textContent=sound.ready?'試聽音效':'點一下啟用音效';$('test-sound').disabled=!settings.sound||settings.volume<=0;
+ const message=native&&!nativeAudio?'這個顯示視窗目前靜音；可在電視控制視窗啟動音效，多螢幕只由一個視窗發聲。':sound.error?sound.error:!settings.sound?'主持人已關閉音效，請在手機「抽號與音效設定」開啟。':settings.volume<=0?'主持人設定的音量為 0，請在手機提高音量。':!sound.enabled?'本機音效已關閉，按「啟用音效」可恢復。':sound.ready?'小瑪莉音效已啟用 · 可按「試聽音效」。若聽不到，請檢查分頁靜音與電腦音訊輸出。':sound.ctx?.state==='running'?'正在載入小瑪莉音效…':'音效預設開啟；瀏覽器需要你在這台螢幕點一下，即可啟用。';
+ $('audio-status').textContent=message;$('audio-notice').classList.toggle('audio-ready',!!sound.ready&&settings.sound&&settings.volume>0&&(!native||nativeAudio));$('test-sound').textContent=sound.ready?'試聽音效':'點一下啟用音效';$('test-sound').disabled=!settings.sound||settings.volume<=0;
 }
 async function enableAudio(preview=true){if(enablingAudio)return;enablingAudio=true;try{await sound.enable();sound.error='';if(round&&backend.now()<round.revealAt)startDrawAudio();else if(preview)audio('test');}catch(e){sound.error=e.message;}finally{enablingAudio=false;audioStatus();report();}}
 function stop(){drawAudio=null;sound.stop();post({type:'sound',kind:'stop'});}
@@ -46,7 +46,7 @@ if(webAudio){
  document.addEventListener('click',e=>{if(!e.isTrusted||e.target.closest?.('#enable-sound,#test-sound'))return;if(sound.enabled&&!sound.ready&&settings.sound&&settings.volume>0)void enableAudio(false);},true);
 }
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
-if(native){$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
+if(native){$('test-sound').hidden=true;$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;audioStatus();report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
 try{
  backend=await connect('display');if(backend.demo){$('footer-note').textContent='操作示範 · 只同步此瀏覽器';$('round-label').textContent='DEMO · 示範場次';}
  devicePath=`devices/${backend.user().uid}/${client}`;
