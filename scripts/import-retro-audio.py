@@ -59,12 +59,12 @@ run, run_info = recording('Run.mp3')
 win, win_info = recording('Bingo.mp3')
 cheer, cheer_info = recording('Bingo2.mp3')
 outputs = [write(f'retro-roll-{ms}', clip(run, ms / 1000)) for ms in (2000, 3000, 5000)]
-reveal = clip(win, 1.8) * 2
+reveal = clip(win, 1.8)
 outputs += [write('retro-reveal', reveal), write('retro-test', clip(run, 2) + reveal),
             write('retro-celebrate', clip(cheer, 4.8))]
 (DEST / 'sources.json').write_text(json.dumps({
     'archive': '小瑪莉BAR台.rar', 'providedBy': 'user',
     'processing': 'Original pitch and speed; mono conversion, leading silence trim, gain and short fades.',
-    'revealRepeats': 2, 'sources': [run_info, win_info, cheer_info], 'outputs': outputs,
+    'revealRepeats': 1, 'sources': [run_info, win_info, cheer_info], 'outputs': outputs,
 }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 print('Prepared six WAV assets from the user-provided Run/Bingo/Bingo2 recordings.')

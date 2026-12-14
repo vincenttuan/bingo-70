@@ -4,7 +4,7 @@ namespace BingoStage;
 internal static class Program
 {
  public const string Site="https://vincenttuan.github.io/bingo-70/";
- public const string Version="1.0.6";
+ public const string Version="1.0.8";
  public static bool Demo;
  public static string DataFolder="";
  [STAThread] static void Main(string[] args)
