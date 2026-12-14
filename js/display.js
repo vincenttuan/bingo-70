@@ -1,13 +1,18 @@
 import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
-import {Sound} from './sound.js?v=1.0.2';
+import {wheelPosition} from './wheel.js?v=1.0.3';
+import {Sound} from './sound.js?v=1.0.3';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1', sound=new Sound(), client=crypto.randomUUID();
-let backend,round=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastRollFrame=0,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
+let backend,round=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const wheelCells=[];let lit=-1;
+for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='wheel-cell';c.textContent=n;const angle=((n-1)%35)*Math.PI*2/35-Math.PI/2,r=n<=35?46:35;c.style.left=(50+Math.cos(angle)*r)+'%';c.style.top=(50+Math.sin(angle)*r)+'%';wheelCells.push(c);$('wheel-track').append(c);}
+function light(index,chasing=false){if(index===lit)return;wheelCells.forEach((c,i)=>{c.classList.toggle('active',i===index);c.classList.toggle('trail',chasing&&index!==null&&[1,2].includes((index-i+70)%70));});lit=index;}
 const cells=[];for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='cell';c.textContent=n;cells.push(c);$('grid').append(c);}
 function post(message){if(native)window.chrome.webview.postMessage(message);}
 function audio(kind,duration){if(!settings.sound||settings.volume<=0||black)return false;if(native){post({type:'sound',kind,duration:duration||0,volume:settings.volume/100});return true;}sound.volume=settings.volume/100;return sound.play(kind,duration);}
 function audioStatus(){if(native)return;$('enable-sound').textContent=sound.ready?'關閉本機音效':'啟用音效';$('audio-notice').hidden=false;
- const message=!settings.sound?'主持人已關閉音效，請在手機「抽號與音效設定」開啟。':settings.volume<=0?'主持人設定的音量為 0，請在手機提高音量。':!sound.ready?'音效尚未啟用：請在這台顯示裝置點右下角「啟用音效」。':'音效已啟用 · 可按「試聽音效」。若聽不到，請檢查分頁靜音與電腦音訊輸出。';
+ const message=sound.error?sound.error:!settings.sound?'主持人已關閉音效，請在手機「抽號與音效設定」開啟。':settings.volume<=0?'主持人設定的音量為 0，請在手機提高音量。':!sound.ready?'音效尚未啟用：請在這台顯示裝置點右下角「啟用音效」。':'小瑪莉音效已啟用 · 可按「試聽音效」。若聽不到，請檢查分頁靜音與電腦音訊輸出。';
  $('audio-status').textContent=message;$('audio-notice').classList.toggle('audio-ready',!!sound.ready&&settings.sound&&settings.volume>0);$('test-sound').disabled=!sound.ready||!settings.sound||settings.volume<=0;
 }
 async function enableAudio(){try{await sound.enable();$('audio-start').hidden=true;audio('test');audioStatus();}catch(e){$('audio-start-error').textContent=e.message;$('audio-start').hidden=false;}report();}
@@ -18,9 +23,9 @@ for(let i=0;i<45;i++){const c=document.createElement('i');c.className='confetti'
 function setBlack(value){black=value;$('blackout').hidden=value===false;if(value)stop();post({type:'black',value});report();}
 function animate(time){
  if(backend){const now=backend.now(),rolling=round&&now<round.revealAt,numbers=visibleNumbers(round,now),current=numbers.at(-1),key=JSON.stringify([round?.id,numbers,!!rolling]);
- if(rolling){if(!rollingStarted){rollingStarted=true;$('stage').className='stage rolling';audio('roll',round.revealAt-now);}if(time-lastRollFrame>55+Math.max(0,1-(round.revealAt-now)/3000)*110){$('number').textContent=1+Math.floor(Math.random()*70);lastRollFrame=time;}$('number').className='number';$('caption').textContent='幸運號碼，即將揭曉…';}
- if(key!==paintKey){paintKey=key;if(!rolling){$('number').textContent=current||'—';$('number').className='number'+(current?'':' wait');$('caption').textContent=current?(numbers.length===70?'本局號碼已全部開出':`第 ${numbers.length} 個號碼，記得劃記！`):'準備好你的賓果卡';$('stage').className='stage';if(rollingStarted){rollingStarted=false;$('stage').classList.add('reveal');audio('reveal');}}
- $('count').textContent=numbers.length;$('remaining').textContent=70-numbers.length;for(let i=0;i<70;i++){cells[i].className='cell'+(numbers.includes(i+1)?' hit':'')+(current===i+1?' latest':'');cells[i].setAttribute('aria-label',`${i+1} 號${numbers.includes(i+1)?' 已開出':''}`);}
+ if(rolling){if(!rollingStarted){rollingStarted=true;$('stage').className='stage rolling';audio('roll',round.revealAt-now);}const cursor=wheelPosition(round,now);light(reducedMotion.matches?null:cursor,true);$('number').textContent=reducedMotion.matches?'…':cursor+1;$('number').className='number';$('caption').textContent='幸運跑燈 · 即將揭曉';$('wheel-label').textContent='幸運跑燈中';}
+ if(key!==paintKey){paintKey=key;if(!rolling){light(current?current-1:null);$('wheel-label').textContent=current?'本次開獎號碼':'等待主持人開獎';$('number').textContent=current||'—';$('number').className='number'+(current?'':' wait');$('caption').textContent=current?(numbers.length===70?'本局號碼已全部開出':`第 ${numbers.length} 個號碼，記得劃記！`):'準備好你的賓果卡';$('stage').className='stage';if(rollingStarted){rollingStarted=false;$('stage').classList.add('reveal');audio('reveal');}}
+ wheelCells.forEach((c,i)=>c.classList.toggle('drawn',numbers.includes(i+1)));$('count').textContent=numbers.length;$('remaining').textContent=70-numbers.length;for(let i=0;i<70;i++){cells[i].className='cell'+(numbers.includes(i+1)?' hit':'')+(current===i+1?' latest':'');cells[i].setAttribute('aria-label',`${i+1} 號${numbers.includes(i+1)?' 已開出':''}`);}
  $('recent').replaceChildren();const label=document.createElement('span');label.className='recent-label';label.textContent=numbers.length?'最近開出':'一起期待幸運號碼';$('recent').append(label);for(const n of numbers.slice(-5)){const span=document.createElement('span');span.textContent=n;$('recent').append(span);}}
  if(numbers.length!==reportedCount){reportedCount=numbers.length;report();}
  }

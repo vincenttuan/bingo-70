@@ -34,7 +34,7 @@ dotnet run --project desktop/PolicyTests/PolicyTests.csproj -c Release
 dotnet publish desktop/BingoStage/BingoStage.csproj -c Release -o dist/win-x64
 ```
 
-產物 `BingoStage.exe` 可重新命名為「賓果電視控制.exe」。自帶 .NET 執行環境，仍需 Microsoft WebView2 Runtime。預設所有非主螢幕；單螢幕使用主螢幕。EXE 統一產生 PCM 音效，各 WebView 靜音。資料在 `%LOCALAPPDATA%\GideonBingo70\Stage`。不需管理員權限。現場請確認 Windows 預設音訊輸出。
+產物 `BingoStage.exe` 可重新命名為「賓果電視控制.exe」。自帶 .NET 執行環境，仍需 Microsoft WebView2 Runtime。預設所有非主螢幕；單螢幕使用主螢幕。EXE 內嵌與網頁相同的小瑪莉風格電子音效，各 WebView 靜音。資料在 `%LOCALAPPDATA%\GideonBingo70\Stage`。不需管理員權限。現場請確認 Windows 預設音訊輸出。
 
 ## 部署
 
