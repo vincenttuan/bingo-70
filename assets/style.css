@@ -19,3 +19,5 @@
 @media(prefers-reduced-motion:reduce){.reveal .wheel-center{animation:none}}
 
 .wheel-center .wheel-subtitle{display:none}.wheel-center .wheel-label{position:absolute;top:12%;font-size:clamp(10px,1vw,20px)}.wheel-center .number{margin:24px 0 0}
+
+.repair-dialog{width:min(560px,94vw);max-height:88dvh;overflow:auto;padding:20px}.repair-dialog>p{font-size:14px;margin:10px 0}.repair-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:14px 0}.repair-grid button{padding:0;min-height:44px;border-radius:8px;font-size:20px}.repair-grid button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#201b11}.repair-actions{position:sticky;bottom:-20px;background:var(--panel);padding:12px 0 20px}.repair-actions>button{width:100%;margin-bottom:10px;font-size:14px;padding:10px}.repair-actions .actions button{padding:12px 8px;font-size:15px}.repair-dialog #repair-status{color:var(--gold)}

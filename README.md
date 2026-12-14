@@ -49,3 +49,5 @@ npx -y firebase-tools@latest deploy --only database,auth --project gideon-bingo-
 測試結果與實機限制見 [測試紀錄](docs/test-results.md)。
 
 音效來源：使用者提供的「小瑪莉BAR台.rar」中的 Run／Bingo／Bingo2，處理方式與來源紀錄見 [assets/audio/README.md](assets/audio/README.md)。
+
+主持人可在「主持人進度修復」手動勾選已開號碼並確認儲存；Firebase 規則限制為目前主持裝置，包含重複號碼、過期修改與併發保護。

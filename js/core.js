@@ -31,6 +31,15 @@ export function visibleNumbers(round, now) {
   const max = round.count - (now < round.revealAt ? 1 : 0);
   return Object.entries(round.history || {}).filter(([i]) => +i <= max).sort((a,b)=>+a[0]-+b[0]).map(([,n])=>n);
 }
+export function repairRound(round, numbers, {id, operationId, client, now}) {
+  if (round?.operationId === operationId) return round;
+  if (round && now < round.revealAt) throw new Error('請等待號碼揭曉，再修復紀錄');
+  if (round?.id === id) throw new Error('修復必須建立新的進度版本');
+  if (!Array.isArray(numbers) || numbers.length > LIMIT || numbers.some(n => !Number.isInteger(n) || n < 1 || n > LIMIT) || new Set(numbers).size !== numbers.length) throw new Error('請選擇不重複的 1–70 號碼');
+  const restored = {...newRound({id, operationId, client, now}), repairFrom: round?.operationId || 'none', count: numbers.length, last: numbers.at(-1) || 0};
+  if (numbers.length) restored.history = Object.fromEntries(numbers.map((n, i) => [i + 1, n]));
+  return restored;
+}
 export function onlineDevices(devices, now) {
   return Object.entries(devices || {}).flatMap(([uid, clients]) => Object.entries(clients || {}).filter(([,d]) => d.ready && d.version === VERSION && now-d.seenAt < 25000 && now>=d.seenAt-10000).map(([id,d])=>({...d,uid,id})));
 }

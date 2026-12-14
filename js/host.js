@@ -1,11 +1,11 @@
 import {connect,explain} from './backend.js';
-import {newRound,drawRound,visibleNumbers,onlineDevices,canDraw} from './core.js';
+import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.7';
 const $=id=>document.getElementById(id), client=crypto.randomUUID();
-let backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer;
+let backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
 const controlling=()=>authorized&&control?.uid===backend.user()?.uid&&control?.client===client;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
 function confirmAction(title,text){$('confirm-title').textContent=title;$('confirm-text').textContent=text;$('confirm').showModal();return new Promise(resolve=>{const done=v=>{$('confirm').close();$('accept').onclick=null;$('cancel').onclick=null;resolve(v);};$('accept').onclick=()=>done(true);$('cancel').onclick=()=>done(false);$('confirm').oncancel=e=>{e.preventDefault();done(false);};});}
-async function action(fn){if(busy)return;busy=true;paint();try{await fn();}catch(e){toast(explain(e));}finally{busy=false;paint();}}
+async function action(fn){if(busy)return;busy=true;paint();try{await fn();}catch(e){if($('repair-dialog').open)repairError=explain(e);toast(explain(e));}finally{busy=false;paint();}}
 function requireControl(){if(!backend.connected())throw Error('網路已中斷，請恢復連線後操作。');if(!controlling())throw Error('請先接手主持。');}
 async function claim(force=false){
  if(!backend.connected())throw Error('請等待連線恢復');
@@ -28,6 +28,37 @@ async function changeRound(reset=false){
  if(!result.committed)throw Error(failure);
 }
 async function command(action){requireControl();await backend.set('command',{id:crypto.randomUUID(),action,client,issuedAt:backend.now()});}
+const repairButtons=[];
+for(let n=1;n<=70;n++){
+ const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-label',`${n} 號`);b.setAttribute('aria-pressed','false');
+ b.onclick=()=>{repairError='';const i=repairSelection.indexOf(n);if(i<0)repairSelection.push(n);else repairSelection.splice(i,1);paintRepair();};
+ repairButtons.push(b);$('repair-grid').append(b);
+}
+function loadRepair(){repairError='';repairBase=round?.operationId||null;repairSelection=visibleNumbers(round,backend.now());paintRepair();}
+function paintRepair(){
+ if(!$('repair-dialog').open)return;
+ const stale=repairBase!==(round?.operationId||null), rolling=round&&backend.now()<round.revealAt, locked=busy||!backend.connected()||!controlling()||rolling;
+ $('repair-status').textContent=!controlling()?'主持權已變更，請關閉後重新接手主持。':!backend.connected()?'連線中斷，恢復連線後才能儲存。':stale?'雲端進度已改變，請重新載入紀錄後再設定。':rolling?'請等待號碼揭曉。':repairError||`已選 ${repairSelection.length} 個號碼 · 剩餘 ${70-repairSelection.length} 個`;
+ for(let i=0;i<70;i++){repairButtons[i].disabled=!!locked||stale;repairButtons[i].setAttribute('aria-pressed',String(repairSelection.includes(i+1)));}
+ $('repair-save').disabled=!!locked||stale;$('repair-reload').disabled=!!locked;
+ $('repair-selected').textContent=repairSelection.length?'開出順序：'+repairSelection.join(' → '):'尚未選取號碼。儲存後將清空本局開獎紀錄。';
+}
+async function saveRepair(){
+ repairError='';requireControl();const expected=repairBase,numbers=[...repairSelection];
+ if(expected!==(round?.operationId||null))throw Error('進度已改變，請重新載入紀錄');
+ const before=visibleNumbers(round,backend.now()),added=numbers.filter(n=>!before.includes(n)),removed=before.filter(n=>!numbers.includes(n));
+ const description=`儲存後共 ${numbers.length} 個已開號碼。補登：${added.join('、')||'無'}；取消：${removed.join('、')||'無'}。電視會立即更新，後續抽號會排除已選號碼。`;
+ if(!await confirmAction('確認修復開獎紀錄',description))return;
+ requireControl();const issuedAt=backend.now(),operationId=crypto.randomUUID(),id=crypto.randomUUID();let failure='進度已改變，請重新載入紀錄後再修復';
+ const result=await backend.transact('round',current=>{
+  if(!controlling()||backend.now()-issuedAt>8000){failure='主持權已變更或操作已過期';return;}
+  if(current?.operationId===operationId)return current;
+  if((current?.operationId||null)!==expected)return;
+  try{return repairRound(current,numbers,{id,operationId,client,now:issuedAt});}catch(e){failure=e.message;return;}
+ });
+ if(!result.committed)throw Error(failure);
+ $('repair-dialog').close();toast(`已儲存 ${numbers.length} 個已開號碼，電視將同步更新。`);
+}
 function paint(){
  if(!backend)return;const now=backend.now(), online=backend.connected(), mine=controlling(), visible=visibleNumbers(round,now), rolling=round&&now<round.revealAt;
  $('connection').textContent=backend.demo?'示範模式':online?'已連線':'連線中斷';$('connection').className='pill '+(online?'online':'offline');
@@ -38,12 +69,13 @@ function paint(){
  $('draw').disabled=busy||!drawingAllowed;$('draw').textContent=rolling?'正在揭曉…':round?.count===70?'本局已抽完':'抽下一號';
  $('draw-hint').textContent=!online?'連線中斷，暫停抽號':!mine?'請先取得主持權':!round?'請點「開始新局」':!active.length?'等待電視顯示端就緒':rolling?'請等待動畫完成，再抽下一號':round.count===70?'70 個號碼已全部開出':'確認大家已劃記，再抽下一個號碼';
  for(const id of ['reset','celebrate','sound-test','black','show','duration','sound','volume'])$(id).disabled=busy||!mine||!online;
- $('reset').textContent=round?'重新開局':'開始新局';
+ $('reset').textContent=round?'重新開局':'開始新局';$('repair-open').disabled=busy||!mine||!online||!!rolling;paintRepair();
  const key=JSON.stringify([visible,active.map(d=>[d.id,d.count,d.roundId,d.audio,d.kind]),round?.id]);
  if(key!==lastPaint){lastPaint=key;$('history').replaceChildren();if(!visible.length){const p=document.createElement('p');p.className='muted';p.textContent='等待第一個號碼';$('history').append(p);}else for(const n of visible){const e=document.createElement('span');e.textContent=n;$('history').append(e);}
  $('devices').replaceChildren();if(!active.length)$('devices').textContent='尚無顯示端就緒';active.forEach((d,i)=>{const e=document.createElement('div');e.className='device-row';const a=document.createElement('span');a.textContent=`${d.kind==='exe'?'EXE 螢幕':'瀏覽器'} ${i+1}`;const b=document.createElement('span');b.textContent=`${d.roundId===round?.id&&d.count===visible.length?'進度已同步':'等待同步'} · ${d.audio?'音效可用':'靜音'}`;e.append(a,b);$('devices').append(e);});}
 }
 async function session(){
+ $('repair-dialog').close();
  unsub.forEach(fn=>fn());unsub=[];authorized=false;control=null;devices={};round=null;
  if(backend.user()){
    if(!await backend.allowed()){$('login-error').textContent='此 Google 帳號沒有主持權限。請改用已授權帳號。';await backend.logout();return;}
@@ -52,6 +84,10 @@ async function session(){
  }
  $('login-panel').hidden=authorized;$('controls').hidden=!authorized;paint();
 }
+$('repair-open').onclick=()=>{try{requireControl();if(round&&backend.now()<round.revealAt)throw Error('請等待號碼揭曉');$('repair-dialog').showModal();loadRepair();}catch(e){toast(explain(e));}};
+$('repair-reload').onclick=()=>{try{requireControl();loadRepair();}catch(e){toast(explain(e));}};
+$('repair-cancel').onclick=()=>$('repair-dialog').close();
+$('repair-save').onclick=()=>action(saveRepair);
 $('login').onclick=()=>action(async()=>{$('login-error').textContent='';await backend.login();});
 $('logout').onclick=()=>action(async()=>{if(controlling()&&backend.connected())await backend.transact('control',c=>c?.client===client?null:undefined);await backend.logout();});
 $('takeover').onclick=()=>action(async()=>{if(!control||await confirmAction('接手主持','原裝置將停止操作。已開出的號碼與本局進度會保留。'))await claim(true);});
