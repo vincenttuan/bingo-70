@@ -4,7 +4,9 @@ const sdk = 'https://www.gstatic.com/firebasejs/11.10.0/';
 export async function connect(role) {
   if (new URLSearchParams(location.search).get('mode') === 'demo') return demo(role);
   const [appSdk, a, d] = await Promise.all(['firebase-app.js','firebase-auth.js','firebase-database.js'].map(n=>import(sdk+n)));
-  const app = appSdk.initializeApp(firebaseConfig, 'bingo70-'+role);
+  // The stage's Google identity shares the main host session; its guest stays separate.
+  const appName='bingo70-'+(role==='host2-auth'?'host':role);
+  const app = appSdk.getApps().find(app=>app.name===appName)||appSdk.initializeApp(firebaseConfig,appName);
   const auth = a.getAuth(app), db = d.getDatabase(app);
   await auth.authStateReady();
   let offset = 0, connected = false;
@@ -29,14 +31,17 @@ export async function connect(role) {
 function demo(role) {
   const key='bingo70-demo-v1', channel=new BroadcastChannel(key), listeners=new Map(), snapshots=new Map();
   let secondary=localStorage.getItem('bingo70-demo-host2-uid');if(role==='host2'&&!secondary){secondary=crypto.randomUUID();localStorage.setItem('bingo70-demo-host2-uid',secondary);}
-  let user=role==='host'?{uid:'demo-host',email:'操作示範'}:{uid:role==='host2'?secondary:'demo-display'};
+  const stageAuth=role==='host2-auth',authKey='bingo70-demo-stage-google',authListeners=new Set();
+  const demoHost=()=>({uid:'demo-host',email:'操作示範（授權帳號）'});
+  let user=stageAuth?(localStorage.getItem(authKey)?demoHost():null):role==='host'?{uid:'demo-host',email:'操作示範'}:{uid:role==='host2'?secondary:'demo-display'};
+  const notifyAuth=()=>{for(const fn of authListeners)queueMicrotask(()=>fn(user));};
   const read=()=>JSON.parse(localStorage.getItem(key)||'{}');
   const value=(path)=>path.split('/').reduce((v,k)=>v?.[k],read())??null;
   function emit(){for(const [path,fns] of listeners){const v=value(path),s=JSON.stringify(v);if(snapshots.get(path)===s)continue;snapshots.set(path,s);for(const fn of fns)fn(v);}}
   function save(path,val){const data=read(), parts=path.split('/'); let p=data; for(const k of parts.slice(0,-1))p=p[k]??={};if(val===null)delete p[parts.at(-1)];else p[parts.at(-1)]=val;localStorage.setItem(key,JSON.stringify(data));emit();channel.postMessage('change');}
-  channel.onmessage=emit;
+  channel.onmessage=()=>{emit();if(stageAuth){const next=localStorage.getItem(authKey)?demoHost():null;if(next?.uid!==user?.uid){user=next;notifyAuth();}}};
   return {demo:true,version:VERSION,now:()=>Date.now(),connected:()=>true,user:()=>user,allowed:async()=>!!user,
-    login:async()=>{user={uid:'demo-host',email:'操作示範'};},logout:async()=>{user=null;location.reload();},authChanged:fn=>{queueMicrotask(()=>fn(user));return()=>{};},
+    login:async()=>{user=demoHost();if(stageAuth){localStorage.setItem(authKey,'1');notifyAuth();channel.postMessage('auth');}},logout:async()=>{user=null;if(stageAuth){localStorage.removeItem(authKey);notifyAuth();channel.postMessage('auth');}else location.reload();},authChanged:fn=>{authListeners.add(fn);queueMicrotask(()=>fn(user));return()=>authListeners.delete(fn);},
     watch(path,fn){if(!listeners.has(path))listeners.set(path,new Set());listeners.get(path).add(fn);queueMicrotask(()=>{const v=value(path);snapshots.set(path,JSON.stringify(v));fn(v);});return()=>listeners.get(path).delete(fn);},
     async transact(path,fn){return navigator.locks.request(key,()=>{const next=fn(value(path));if(next===undefined)return{committed:false};save(path,next);return{committed:true,snapshot:{val:()=>next}};});},
     set:async(path,val)=>save(path,val),timestamp:()=>Date.now(),disconnectRemove:async()=>{},connection:fn=>{queueMicrotask(()=>fn(true));return()=>{};}};

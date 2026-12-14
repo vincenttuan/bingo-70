@@ -1,14 +1,13 @@
-import {connect,explain} from './backend.js?v=1.0.11';
-import {installHaptics} from './haptics.js?v=1.0.15';
+import {connect,explain} from './backend.js?v=1.0.16';
 import {visibleNumbers,canDraw,onlineDevices} from './core.js?v=1.0.11';
-import {grantActive,secondaryDraw,trackHost2Presence} from './host2-core.js?v=1.0.11';
-installHaptics();
+import {grantActive,secondaryDraw,trackHost2Presence} from './host2-core.js?v=1.0.16';
+import {watchStageIdentity} from './host2-identity.js?v=1.0.16';
 const $=id=>document.getElementById(id),client=crypto.randomUUID();
-let backend,grant=null,control=null,round=null,devices={},settings={duration:3000},busy=false,requested=false,protectedStops=[],watching=false,epoch=0;
+let backend,hostBackend,authorizedHost=false,checkingIdentity=true,identityKey=null,identityEmail='',grant=null,control=null,round=null,devices={},settings={duration:3000},busy=false,requested=false,protectedStops=[],watching=false,epoch=0;
 const fail=e=>{$('notice').textContent=explain(e);};
-const approved=()=>backend?.connected()&&grantActive(grant,control,backend.now());
+const approved=()=>!checkingIdentity&&backend?.connected()&&(authorizedHost||grantActive(grant,control,backend.now()));
 function syncAccess(){
-  const valid=backend.connected()&&grant?.expiresAt>backend.now();
+  const valid=backend.connected()&&!checkingIdentity&&(authorizedHost||grant?.expiresAt>backend.now());
   if(valid&&!watching){
     watching=true;const current=++epoch;
     for(const [path,fn] of [['control',v=>control=v],['devices',v=>devices=v||{}]])protectedStops.push(backend.watch(path,v=>{if(current!==epoch)return;fn(v);paint();},e=>{if(current!==epoch)return;control=null;devices={};fail(e);paint();}));
@@ -20,7 +19,12 @@ function paint(){
   const now=backend.now(),online=backend.connected(),allowed=approved(),visible=visibleNumbers(round,now),rolling=round&&now<round.revealAt;
   $('connection').textContent=backend.demo?'示範模式':online?'已連線':'連線中斷';
   $('access-panel').hidden=allowed;$('workspace').hidden=!allowed;
-  $('request-access').disabled=busy||!online;
+  $('google-panel').classList.toggle('authorized-account',authorizedHost);
+  $('google-login').hidden=authorizedHost;$('google-login').disabled=busy||checkingIdentity;
+  $('google-logout').hidden=!hostBackend?.user();$('google-logout').disabled=busy||checkingIdentity;
+  $('google-help').hidden=authorizedHost;
+  $('google-status').textContent=checkingIdentity?'正在確認網站登入狀態…':authorizedHost?`${identityEmail} · 已授權，可直接抽號`:hostBackend?.user()?'此帳號不在直接使用名單，請換帳號，或使用下方申請核准。':'已授權 Google 帳號可直接抽號，其他人請在下方申請。';
+  $('request-access').disabled=busy||checkingIdentity||!online;
   $('request-access').textContent=requested?'重新申請':'申請使用';
   $('access-status').textContent=!online?'連線中斷，請等待恢復。':grant&&grant.expiresAt<=now?'授權已到期，請主主持人重新開放。':requested?'等待主主持人核准；已關閉或換手後需重新核准。':'輸入手機名稱並申請，請主主持人核對下方六碼。';
   $('draw').disabled=busy||!canDraw({round,connected:online,controlling:allowed,devices,now});
@@ -29,7 +33,7 @@ function paint(){
   $('draw-hint').textContent=!round?'請主主持人先開始新局':!online?'網路中斷，暫停抽號':!onlineDevices(devices,now).length?'等待電視顯示端就緒':rolling?'請等待號碼揭曉':round.count===70?'70 個號碼已全部開出':'確認大家已劃記，再按一下抽號';
 }
 $('request-access').onclick=async()=>{
-  if(busy||!backend?.connected())return;busy=true;$('notice').textContent='';paint();
+  if(busy||checkingIdentity||authorizedHost||!backend?.connected())return;busy=true;$('notice').textContent='';paint();
   try{await backend.set('host2Requests/'+backend.user().uid,{name:$('device-name').value.trim()||'台上手機',requestedAt:backend.timestamp()});requested=true;}
   catch(e){fail(e);}finally{busy=false;paint();}
 };
@@ -38,16 +42,34 @@ $('draw').onclick=async()=>{
   const issuedAt=backend.now(),expected=round?.operationId,operationId=crypto.randomUUID(),uid=backend.user().uid;
   busy=true;$('notice').textContent='';paint();
   try{
-    const result=await backend.transact('round',current=>secondaryDraw(current,{expected,grant,control,devices,connected:backend.connected(),uid,operationId,issuedAt,now:backend.now(),duration:settings.duration}));
+    const result=await backend.transact('round',current=>secondaryDraw(current,{expected,grant,control,devices,connected:backend.connected()&&!checkingIdentity,uid,operationId,issuedAt,now:backend.now(),duration:settings.duration,authorizedHost}));
     if(!result.committed)throw Error('抽號未送出：進度或授權已變更，請查看目前號碼後再操作。');
   }catch(e){fail(e);}finally{busy=false;paint();}
 };
+for(const [id,method] of [['google-login','login'],['google-logout','logout']])$(id).onclick=async()=>{
+ if(busy||checkingIdentity||!hostBackend)return;busy=true;$('notice').textContent='';paint();
+ try{await hostBackend[method]();}catch(e){fail(e);}finally{busy=false;paint();}
+};
 try{
-  backend=await connect('host2');const uid=backend.user().uid;
+  hostBackend=await connect('host2-auth');
+  const identity=await new Promise((resolve,reject)=>watchStageIdentity(hostBackend,{
+   pending(){checkingIdentity=true;if(backend)syncAccess();},
+   ready(identity){
+    const key=JSON.stringify([identity.uid,identity.authorized]);
+    if(identityKey===null){identityKey=key;resolve(identity);}
+    else if(key!==identityKey){authorizedHost=false;checkingIdentity=true;paint();location.reload();return;}
+    checkingIdentity=false;if(backend)syncAccess();
+   },
+   error(e){checkingIdentity=true;if(identityKey===null)reject(e);else{fail(e);paint();}}
+  }));
+  authorizedHost=identity.authorized;identityEmail=identity.email;
+  backend=authorizedHost?hostBackend:await connect('host2');const uid=backend.user().uid;
   $('access-code').textContent=uid.slice(0,6);$('demo-banner').hidden=!backend.demo;
-  trackHost2Presence(backend,client,globalThis,fail);
-  backend.watch('host2Access/grants/'+uid,v=>{grant=v;syncAccess();},e=>{grant=null;syncAccess();fail(e);});
-  backend.watch('host2Requests/'+uid,v=>{requested=!!v;if(v&&!$('device-name').matches(':focus'))$('device-name').value=v.name;paint();},fail);
+  if(!authorizedHost){
+   trackHost2Presence(backend,client,globalThis,fail);
+   backend.watch('host2Access/grants/'+uid,v=>{grant=v;syncAccess();},e=>{grant=null;syncAccess();fail(e);});
+   backend.watch('host2Requests/'+uid,v=>{requested=!!v;if(v&&!$('device-name').matches(':focus'))$('device-name').value=v.name;paint();},fail);
+  }
   backend.watch('round',v=>{round=v;paint();},fail);
   backend.watch('settings',v=>{settings={duration:3000,...v};paint();},fail);
   backend.connection(syncAccess);setInterval(syncAccess,200);

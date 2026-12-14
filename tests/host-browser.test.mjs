@@ -26,3 +26,11 @@ test('external link points to this host only, retains demo, and drops unrelated 
   assert.equal(externalHostUrl(href+'?openExternalBrowser=0&next=https://example.com#token'),href+'?openExternalBrowser=1');
   assert.equal(externalHostUrl(href+'?mode=demo&x=1'),href+'?mode=demo&openExternalBrowser=1');
 });
+test('stage Google login leaves LINE for host2 without starting authentication or looping',async()=>{
+ const url=href.replace('host.html','host2.html');
+ for(const suffix of ['', '?openExternalBrowser=1']){
+  const calls=[];await bootHost({userAgent:android,href:url+suffix,page:'host2.html',showExternal:()=>calls.push('external'),openExternal:target=>calls.push(target),loadHost:()=>calls.push('loaded')});
+  assert.deepEqual(calls,suffix?['external']:['external',url+'?openExternalBrowser=1']);
+ }
+ assert.equal(externalHostUrl(url,'https://evil.test/'),href+'?openExternalBrowser=1');
+});

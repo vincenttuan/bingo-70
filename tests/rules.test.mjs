@@ -174,5 +174,37 @@ try{
   await assertSucceeds(set(ref(phone,'round'),phoneDraw(r)));
  });
 
+ await check('both verified Google accounts can draw directly without a grant or changing controller',async()=>{
+  await seed('host2Access',null);const before=(await get(ref(publisher,'control'))).val();
+  for(const [db,uid] of [[host,'host'],[publisher,'publisher']]){
+   const r=base();await seed('round',r);
+   await assertSucceeds(set(ref(db,'round'),drawRound(r,{operationId:'direct-'+uid,client:uid,now:Date.now(),duration:3000,pick:()=>0})));
+   await assertSucceeds(get(ref(db,'devices')));
+  }
+  if(JSON.stringify((await get(ref(publisher,'control'))).val())!==JSON.stringify(before))throw Error('Direct draw changed main controller');
+ });
+ await check('direct draw rejects strangers, non-Google claims, unverified email and anonymous callers',async()=>{
+  const r=base();await seed('round',r);
+  for(const [db,uid] of [[stranger,'stranger'],[unverified,'unverified'],[password,'password'],[phone,'phone'],[guest,'guest']])await assertFails(set(ref(db,'round'),drawRound(r,{operationId:'bad-'+uid,client:uid,now:Date.now(),duration:3000,pick:()=>0})));
+ });
+ await check('direct host path cannot reset, repair, alter history, change duration or use another client',async()=>{
+  const r=base();await seed('round',r);
+  const direct=drawRound(r,{operationId:'direct-shape',client:'host',now:Date.now(),duration:3000,pick:()=>0});
+  await assertFails(set(ref(host,'round'),{...direct,client:'publisher'}));
+  await assertFails(set(ref(host,'round'),{...direct,revealAt:direct.issuedAt+5000}));
+  await assertFails(set(ref(host,'round'),newRound({id:'direct-reset',operationId:'bad-reset',client:'host',now:Date.now()})));
+  await assertFails(set(ref(host,'round'),repairRound(r,[8],{id:'direct-repair',operationId:'bad-repair',client:'host',now:Date.now()})));
+  await assertFails(set(ref(host,'round'),null));
+  await assertFails(set(ref(host,'settings'),{duration:3000,sound:true,volume:65,client:'host',issuedAt:Date.now()}));
+  await assertFails(set(ref(host,'command'),{id:'direct-command',action:'black',client:'host',issuedAt:Date.now()}));
+  await assertSucceeds(set(ref(host,'round'),direct));await seed('round',{...direct,revealAt:Date.now()-1});
+  const next=drawRound({...direct,revealAt:Date.now()-1},{operationId:'direct-next',client:'host',now:Date.now(),duration:3000,pick:()=>0});
+  await assertFails(set(ref(host,'round'),{...next,history:{1:70,2:2}}));
+ });
+ await check('main host and direct Google stage host racing still append only one number',async()=>{
+  const r=base();await seed('round',r);
+  const results=await Promise.allSettled([set(ref(publisher,'round'),drawRound(r,{operationId:'main-direct-race',client:'publisher-new',now:Date.now(),duration:3000,pick:()=>0})),set(ref(host,'round'),drawRound(r,{operationId:'stage-direct-race',client:'host',now:Date.now(),duration:3000,pick:()=>0}))]);
+  if(results.filter(r=>r.status==='fulfilled').length!==1)throw Error('Expected one direct draw winner');
+ });
  console.log(`${passed} Firebase rules integration checks passed.`);
 }finally{await env.cleanup();}

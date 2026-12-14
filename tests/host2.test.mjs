@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {newRound} from '../js/core.js';
 import {grantActive,accessUpdate,onlineRequests,secondaryDraw,trackHost2Presence} from '../js/host2-core.js';
+import {watchStageIdentity} from '../js/host2-identity.js';
 const control={uid:'host',client:'main',issuedAt:1000};
 const grant={expiresAt:50000,controllerUid:'host',controllerClient:'main',controllerIssuedAt:1000};
 test('secondary grant expires and is bound to the exact primary controller session',()=>{
@@ -28,6 +29,26 @@ test('secondary draw rejects stale, offline, revoked, expired, busy and absent-T
   assert.equal(secondaryDraw(next,{...args,expected:'draw'}),undefined);
 });
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('verified host can draw without a grant while keeping readiness and stale-operation checks',()=>{
+ const r=newRound({id:'r',operationId:'start',client:'main',now:1000});
+ const args={expected:'start',grant:null,control:null,devices:{tv:{screen:{ready:true,version:'1.0.0',seenAt:2000}}},connected:true,uid:'host',operationId:'draw',issuedAt:2000,now:2000,duration:3000,authorizedHost:true};
+ assert.equal(secondaryDraw(r,args).client,'host');assert.equal(secondaryDraw(r,args).count,1);
+ for(const patch of [{authorizedHost:false},{connected:false},{devices:{}},{expected:'old'},{now:12000}])assert.equal(secondaryDraw(r,{...args,...patch}),undefined);
+});
+test('sign-out invalidates a slower old-account claim check and pending checks lock access',async()=>{
+ let user={uid:'host',email:'vincenttuan@gmail.com'},callback,resolveCheck;const states=[];
+ const backend={user:()=>user,allowed:()=>new Promise(r=>resolveCheck=r),authChanged:fn=>{callback=fn;return()=>{};}};
+ const stop=watchStageIdentity(backend,{pending:()=>states.push('pending'),ready:i=>states.push(i),error:e=>{throw e;}});
+ callback();assert.deepEqual(states,['pending']);user=null;callback();await tick();resolveCheck(true);await tick();
+ assert.deepEqual(states,['pending','pending',{uid:null,email:'',authorized:false}]);stop();
+});
+test('token refresh rechecks authorization and failed claims remain locked',async()=>{
+ let callback,allow=true;const states=[],errors=[];
+ const backend={user:()=>({uid:'host',email:'vincenttuan@gmail.com'}),allowed:async()=>{if(allow==='error')throw Error('network');return allow;},authChanged:fn=>{callback=fn;return()=>{};}};
+ const stop=watchStageIdentity(backend,{pending:()=>states.push('pending'),ready:i=>states.push(i.authorized),error:e=>errors.push(e.message)});
+ callback();await tick();allow=false;callback();await tick();allow='error';callback();await tick();
+ assert.deepEqual(states,['pending',true,'pending',false,'pending']);assert.deepEqual(errors,['network']);stop();
+});
 function fixture(){
   const events=new EventTarget(),callbacks=new Set(),values=new Map(),calls=[];
   const backend={user:()=>({uid:'phone'}),connection:fn=>{callbacks.add(fn);return()=>callbacks.delete(fn);},disconnectRemove:async p=>{calls.push('register:'+p);},set:async(p,v)=>{calls.push('set:'+p);if(v===null)values.delete(p);else values.set(p,v);}};
