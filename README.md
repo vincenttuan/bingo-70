@@ -5,6 +5,7 @@
 - 主持端：https://vincenttuan.github.io/bingo-70/host.html
   - LINE 開啟一般網址時，頁面會自動嘗試轉交外部瀏覽器；手機預設為 Chrome 即使用 Chrome。若 LINE 阻擋自動切換，可用頁面的開啟／複製按鈕。
   - 分享時也可加上 `?openExternalBrowser=1`，讓 LINE 在開啟連結時直接請求外部瀏覽器。
+- 第二主持端：https://vincenttuan.github.io/bingo-70/host2.html
 - 電視端：https://vincenttuan.github.io/bingo-70/display.html
 - 操作說明：https://vincenttuan.github.io/bingo-70/docs/guide.html
 - Windows 程式：https://github.com/vincenttuan/bingo-70/releases/latest
@@ -16,6 +17,12 @@
 僅 `vincenttuan@gmail.com`、`gideonwarriors.publisher@gmail.com` 的已驗證 Google 登入可取得主持權。單一活動、單一目前場次；控制權可轉移。顯示端匿名讀取，僅能寫入自己的就緒狀態。程式與原聖經問答資料、設定和桌面識別碼獨立。
 
 每次抽號使用加密隨機數與無偏取樣，交易防止衝突，規則驗證結果不重複及歷史不可改寫。所有顯示端共用揭曉時間。斷線時不接受新操作，超過時限的寫入會被拒絕。活動紀錄只保留目前一局，重新開局後不提供舊局回溯。
+
+## 台上第二主持人
+
+`host2.html` 使用獨立 Firebase app 的匿名身分，輸入手機名稱並申請後，由目前持有主持權的 Google 主持人在 `host.html` 核對六碼核准。核准後只有大圓形抽號按鈕與目前進度，不需分享 Google 帳號。
+
+`host2Requests` 儲存申請，`host2Presence` 以每個分頁獨立連線登記並在離線時移除；`host2Access` 由目前主控交易更新，授權綁定 UID、client 與接手時間，最長 12 小時。換手、登出、到期或關閉後失效。規則只允許第二主持人依主控動畫時間附加一個不重複號碼；禁止重置、修復、歷史修改、設定與現場指令。示範模式也可測試完整申請／核准／撤銷流程。
 
 ## 本機開發與測試
 

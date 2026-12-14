@@ -10,7 +10,7 @@ export async function connect(role) {
   let offset = 0, connected = false;
   d.onValue(d.ref(db,'.info/serverTimeOffset'),s=>offset=s.val()||0);
   d.onValue(d.ref(db,'.info/connected'),s=>connected=!!s.val());
-  if (role === 'display' && !auth.currentUser) await a.signInAnonymously(auth);
+  if (['display','host2'].includes(role) && !auth.currentUser) await a.signInAnonymously(auth);
   return {
     demo:false, version:VERSION, now:()=>Date.now()+offset, connected:()=>connected,
     user:()=>auth.currentUser,
@@ -28,7 +28,8 @@ export async function connect(role) {
 }
 function demo(role) {
   const key='bingo70-demo-v1', channel=new BroadcastChannel(key), listeners=new Map(), snapshots=new Map();
-  let user=role==='host'?{uid:'demo-host',email:'操作示範'}:{uid:'demo-display'};
+  let secondary=localStorage.getItem('bingo70-demo-host2-uid');if(role==='host2'&&!secondary){secondary=crypto.randomUUID();localStorage.setItem('bingo70-demo-host2-uid',secondary);}
+  let user=role==='host'?{uid:'demo-host',email:'操作示範'}:{uid:role==='host2'?secondary:'demo-display'};
   const read=()=>JSON.parse(localStorage.getItem(key)||'{}');
   const value=(path)=>path.split('/').reduce((v,k)=>v?.[k],read())??null;
   function emit(){for(const [path,fns] of listeners){const v=value(path),s=JSON.stringify(v);if(snapshots.get(path)===s)continue;snapshots.set(path,s);for(const fn of fns)fn(v);}}

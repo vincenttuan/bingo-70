@@ -1,7 +1,8 @@
-import {connect,explain} from './backend.js';
+import {initHost2Approvals} from './host2-approvals.js?v=1.0.11';
+import {connect,explain} from './backend.js?v=1.0.11';
 import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.7';
 const $=id=>document.getElementById(id), client=crypto.randomUUID();
-let backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
+let approvals=null, backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
 const controlling=()=>authorized&&control?.uid===backend.user()?.uid&&control?.client===client;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
 function confirmAction(title,text){$('confirm-title').textContent=title;$('confirm-text').textContent=text;$('confirm').showModal();return new Promise(resolve=>{const done=v=>{$('confirm').close();$('accept').onclick=null;$('cancel').onclick=null;resolve(v);};$('accept').onclick=()=>done(true);$('cancel').onclick=()=>done(false);$('confirm').oncancel=e=>{e.preventDefault();done(false);};});}
@@ -60,7 +61,7 @@ async function saveRepair(){
  $('repair-dialog').close();toast(`已儲存 ${numbers.length} 個已開號碼，電視將同步更新。`);
 }
 function paint(){
- if(!backend)return;const now=backend.now(), online=backend.connected(), mine=controlling(), visible=visibleNumbers(round,now), rolling=round&&now<round.revealAt;
+ if(!backend)return;approvals?.paint();const now=backend.now(), online=backend.connected(), mine=controlling(), visible=visibleNumbers(round,now), rolling=round&&now<round.revealAt;
  $('connection').textContent=backend.demo?'示範模式':online?'已連線':'連線中斷';$('connection').className='pill '+(online?'online':'offline');
  $('control-status').textContent=mine?'你正在主持本場遊戲':control?`目前由 ${control.email} 的另一個裝置主持。你可以查看進度或接手。`:'目前尚無主持人，請接手主持。';
  $('takeover').hidden=mine;$('takeover').disabled=busy||!online;
@@ -75,11 +76,13 @@ function paint(){
  $('devices').replaceChildren();if(!active.length)$('devices').textContent='尚無顯示端就緒';active.forEach((d,i)=>{const e=document.createElement('div');e.className='device-row';const a=document.createElement('span');a.textContent=`${d.kind==='exe'?'EXE 螢幕':'瀏覽器'} ${i+1}`;const b=document.createElement('span');b.textContent=`${d.roundId===round?.id&&d.count===visible.length?'進度已同步':'等待同步'} · ${d.audio?'音效可用':'靜音'}`;e.append(a,b);$('devices').append(e);});}
 }
 async function session(){
+ approvals?.close();approvals=null;
  $('repair-dialog').close();
  unsub.forEach(fn=>fn());unsub=[];authorized=false;control=null;devices={};round=null;
  if(backend.user()){
    if(!await backend.allowed()){$('login-error').textContent='此 Google 帳號沒有主持權限。請改用已授權帳號。';await backend.logout();return;}
    authorized=true;$('account').textContent=backend.user().email;
+   approvals=initHost2Approvals({backend,client,controlling,getControl:()=>control,runAction:action,onError:e=>toast(explain(e))});
    for(const [path,fn] of [['round',v=>round=v],['control',v=>control=v],['devices',v=>devices=v||{}],['settings',v=>{settings={duration:3000,sound:true,volume:65,...v};$('duration').value=settings.duration;$('sound').checked=settings.sound;$('volume').value=settings.volume;}]])unsub.push(backend.watch(path,v=>{fn(v);paint();},e=>toast(explain(e))));
  }
  $('login-panel').hidden=authorized;$('controls').hidden=!authorized;paint();
@@ -96,6 +99,6 @@ $('reset').onclick=()=>action(async()=>{if(!round||await confirmAction('重新�
 for(const [id,cmd] of [['celebrate','celebrate'],['sound-test','test'],['black','black'],['show','show']])$(id).onclick=()=>action(()=>command(cmd));
 for(const id of ['duration','sound','volume'])$(id).onchange=()=>action(async()=>{requireControl();await backend.set('settings',{duration:+$('duration').value,sound:$('sound').checked,volume:+$('volume').value,client,issuedAt:backend.now()});});
 try{
- backend=await connect('host');$('demo-banner').hidden=!backend.demo;if(backend.demo)$('display-link').href='display.html?mode=demo';
+ backend=await connect('host');$('demo-banner').hidden=!backend.demo;if(backend.demo){$('display-link').href='display.html?mode=demo';$('host2-link').href='host2.html?mode=demo';}
  $('login').disabled=false;$('login').textContent='使用 Google 登入';backend.authChanged(()=>session().catch(e=>toast(explain(e))));backend.connection(()=>paint());setInterval(paint,200);
 }catch(e){$('login-error').textContent=explain(e);$('connection').textContent='連線失敗';$('login').textContent='重新整理後重試';}

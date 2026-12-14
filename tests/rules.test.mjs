@@ -1,8 +1,10 @@
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
-import {ref,set,get,runTransaction,onValue} from 'firebase/database';
+import {ref,set,get,runTransaction,onValue,serverTimestamp} from 'firebase/database';
 import {readFile} from 'node:fs/promises';
 import {newRound,drawRound,repairRound} from '../js/core.js';
 const env=await initializeTestEnvironment({projectId:'demo-bingo-70',database:{host:'127.0.0.1',port:9010,rules:await readFile(new URL('../firebase/database.rules.json',import.meta.url),'utf8')}});
+const phone=env.authenticatedContext('phone',{firebase:{sign_in_provider:'anonymous'}}).database();
+const phone2=env.authenticatedContext('phone2',{firebase:{sign_in_provider:'anonymous'}}).database();
 let passed=0;const check=async(name,fn)=>{await fn();passed++;console.log('PASS '+name);};
 const claims=email=>({email,email_verified:true,firebase:{sign_in_provider:'google.com'}});
 const host=env.authenticatedContext('host',claims('vincenttuan@gmail.com')).database();
@@ -89,5 +91,88 @@ try{
   await assertSucceeds(set(ref(host,'control'),control('host','vincenttuan@gmail.com','a')));await seed('round',null);
   const recovered=repairRound(null,[11,22,33],{id:'missing-restored',operationId:'missing-op',client:'a',now:Date.now()});await assertSucceeds(set(ref(host,'round'),recovered));
  });
+
+ await check('secondary may register only its own request and per-tab presence',async()=>{
+  const request={name:'台上手機',requestedAt:serverTimestamp()};
+  await assertSucceeds(set(ref(phone,'host2Requests/phone'),request));
+  await assertFails(set(ref(phone,'host2Requests/phone2'),request));
+  await assertFails(set(ref(guest,'host2Requests/phone'),request));
+  await assertFails(set(ref(stranger,'host2Requests/stranger'),request));
+  await assertFails(set(ref(phone,'host2Requests/phone'),{...request,requestedAt:1}));
+  await assertFails(set(ref(phone,'host2Requests/phone'),{...request,name:'x'.repeat(31)}));
+  await assertFails(set(ref(phone,'host2Requests/phone'),{...request,approved:true}));
+  await assertSucceeds(set(ref(phone,'host2Presence/phone/tab1'),1));
+  await assertSucceeds(set(ref(phone,'host2Presence/phone/tab2'),1));
+  await assertFails(set(ref(phone,'host2Presence/phone2/tab'),1));
+  await assertFails(set(ref(phone,'host2Presence/phone/tab1'),2));
+  await assertSucceeds(set(ref(phone,'host2Presence/phone/tab1'),null));
+ });
+ let mainControl=(await get(ref(host,'control'))).val();
+ const grantFor=()=>({expiresAt:Date.now()+60000,controllerUid:mainControl.uid,controllerClient:mainControl.client,controllerIssuedAt:mainControl.issuedAt});
+ const accessFor=(grants)=>({client:mainControl.client,issuedAt:Date.now(),...(grants?{grants}:{})});
+ const base=()=>newRound({id:'secondary-round',operationId:'secondary-start',client:'a',now:Date.now()-1000});
+ const phoneDraw=(r)=>drawRound(r,{operationId:crypto.randomUUID(),client:'phone',now:Date.now(),duration:3000,pick:()=>0});
+ await seed('round',base());
+ await check('unapproved secondary cannot draw, self-approve or read host directories',async()=>{
+  await assertFails(set(ref(phone,'round'),phoneDraw(base())));
+  await assertFails(set(ref(phone,'host2Access'),accessFor({phone:grantFor()})));
+  await assertFails(set(ref(phone,'host2Access/grants/phone'),grantFor()));
+  await assertFails(get(ref(phone,'host2Requests')));await assertFails(get(ref(phone,'host2Presence')));await assertFails(get(ref(phone,'control')));await assertFails(get(ref(phone,'devices')));
+  await assertSucceeds(get(ref(phone,'host2Requests/phone')));await assertSucceeds(get(ref(phone,'host2Access/grants/phone')));
+ });
+ await check('only current primary session can approve bounded grants for existing requests',async()=>{
+  const a=accessFor({phone:grantFor()});
+  await assertFails(set(ref(publisher,'host2Access'),a));
+  await assertFails(set(ref(host,'host2Access'),{...a,client:'old-tab'}));
+  for(const patch of [{expiresAt:Date.now()-1},{expiresAt:Date.now()+43201000},{controllerClient:'old-tab'},{controllerUid:'other'},{controllerIssuedAt:0},{extra:true}])await assertFails(set(ref(host,'host2Access'),accessFor({phone:{...grantFor(),...patch}})));
+  await assertFails(set(ref(host,'host2Access'),accessFor({unrequested:grantFor()})));
+  await assertSucceeds(set(ref(host,'host2Access'),a));
+  await assertSucceeds(get(ref(phone,'control')));await assertSucceeds(get(ref(phone,'devices')));
+  await assertFails(get(ref(phone2,'host2Access/grants/phone')));await assertFails(get(ref(phone,'host2Access')));
+ });
+ await check('approved secondary can append one number using primary animation duration',async()=>{
+  const r=(await get(ref(phone,'round'))).val();
+  await assertFails(set(ref(phone,'round'),{...phoneDraw(r),client:'a'}));
+  await assertFails(set(ref(phone,'round'),drawRound(r,{operationId:'wrong-duration',client:'phone',now:Date.now(),duration:5000,pick:()=>0})));
+  await assertSucceeds(set(ref(phone,'round'),phoneDraw(r)));
+  const current=(await get(ref(phone,'round'))).val();if(current.count!==1)throw Error('Expected one number');
+  await assertFails(set(ref(phone,'round'),{...current,count:2,last:2,history:{1:1,2:2},operationId:'rapid-secondary'}));
+ });
+ await check('secondary cannot reset, repair, delete, alter history or operate host controls',async()=>{
+  const r={...(await get(ref(phone,'round'))).val(),revealAt:Date.now()-1};await seed('round',r);
+  await assertFails(set(ref(phone,'round'),newRound({id:'bad-reset',operationId:'reset',client:'phone',now:Date.now()})));
+  await assertFails(set(ref(phone,'round'),repairRound(r,[8],{id:'bad-repair',operationId:'repair',client:'phone',now:Date.now()})));
+  await assertFails(set(ref(phone,'round'),null));
+  const draw=phoneDraw(r);await assertFails(set(ref(phone,'round'),{...draw,history:{1:70,2:2}}));await assertFails(set(ref(phone,'round'),{...draw,last:1,history:{1:1,2:1}}));
+  await assertFails(set(ref(phone,'settings'),{duration:3000,sound:true,volume:65,client:'phone',issuedAt:Date.now()}));
+  await assertFails(set(ref(phone,'command'),{id:'bad-cmd',action:'black',client:'phone',issuedAt:Date.now()}));
+  await assertFails(set(ref(phone,'control'),control('phone','vincenttuan@gmail.com','phone')));
+ });
+ await check('primary and secondary concurrent draws commit only one next number',async()=>{
+  const r={...(await get(ref(phone,'round'))).val(),revealAt:Date.now()-1};await seed('round',r);
+  const result=await Promise.allSettled([set(ref(host,'round'),drawRound(r,{operationId:'primary-race',client:'a',now:Date.now(),pick:()=>0})),set(ref(phone,'round'),phoneDraw(r))]);
+  if(result.filter(x=>x.status==='fulfilled').length!==1)throw Error('Expected exactly one winner');
+ });
+ await check('revocation immediately blocks secondary even with cached draw data',async()=>{
+  const r={...(await get(ref(phone,'round'))).val(),revealAt:Date.now()-1};await seed('round',r);
+  await assertSucceeds(set(ref(host,'host2Access'),accessFor(null)));
+  await assertFails(set(ref(phone,'round'),phoneDraw(r)));await assertFails(get(ref(phone,'devices')));
+  await assertSucceeds(set(ref(host,'host2Access'),accessFor({phone:grantFor()})));
+  await seed('host2Access/grants/phone/expiresAt',Date.now()-1);await assertFails(set(ref(phone,'round'),phoneDraw(r)));
+ });
+ await check('expired queued draws and another anonymous device cannot use an approval',async()=>{
+  await assertSucceeds(set(ref(host,'host2Access'),accessFor({phone:grantFor()})));
+  const r=(await get(ref(phone,'round'))).val(),draw=phoneDraw(r);
+  await assertFails(set(ref(phone2,'round'),{...draw,client:'phone2'}));
+  await assertFails(set(ref(phone,'round'),{...draw,issuedAt:Date.now()-20000,revealAt:Date.now()-17000}));
+ });
+ await check('primary takeover invalidates old approvals until new controller re-approves',async()=>{
+  await assertSucceeds(set(ref(publisher,'control'),control('publisher','gideonwarriors.publisher@gmail.com','publisher-new')));
+  const r=(await get(ref(phone,'round'))).val();await assertFails(set(ref(phone,'round'),phoneDraw(r)));
+  mainControl=(await get(ref(publisher,'control'))).val();await assertFails(set(ref(host,'host2Access'),accessFor(null)));
+  await assertSucceeds(set(ref(publisher,'host2Access'),accessFor({phone:grantFor()})));
+  await assertSucceeds(set(ref(phone,'round'),phoneDraw(r)));
+ });
+
  console.log(`${passed} Firebase rules integration checks passed.`);
 }finally{await env.cleanup();}
