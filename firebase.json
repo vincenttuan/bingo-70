@@ -1,0 +1,5 @@
+{
+  "database": {"rules": "firebase/database.rules.json"},
+  "auth": {"providers": {"anonymous": true, "emailPassword": false, "googleSignIn": {"oAuthBrandDisplayName": "Gideon Bingo 70", "supportEmail": "vincenttuan@gmail.com", "authorizedRedirectUris": ["https://gideon-bingo-70.firebaseapp.com/__/auth/handler", "https://vincenttuan.github.io", "http://localhost"]}}},
+  "emulators": {"database": {"host": "127.0.0.1", "port": 9010}, "auth": {"host": "127.0.0.1", "port": 9098}, "ui": {"enabled": false}, "singleProjectMode": true}
+}

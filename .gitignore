@@ -1,0 +1,9 @@
+node_modules/
+desktop/**/bin/
+desktop/**/obj/
+dist/
+.tools/
+qa-output/
+*-debug.log
+*.user
+.DS_Store

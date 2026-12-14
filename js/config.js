@@ -1,0 +1,2 @@
+// Public Firebase web configuration; database rules enforce authorization.
+export const firebaseConfig = {projectId:'gideon-bingo-70',appId:'1:1006894214179:web:ef8049ad74e7232fb39596',apiKey:'AIzaSyCs_kKaJUHMU4_iBl9KUEPmDxTY2IsugKI',authDomain:'gideon-bingo-70.firebaseapp.com',messagingSenderId:'1006894214179',databaseURL:'https://gideon-bingo-70-default-rtdb.asia-southeast1.firebasedatabase.app'};

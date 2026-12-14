@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071321"><title>主持控制台｜基甸賓果 70</title><link rel="icon" href="assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/style.css?v=1.0.0"></head><body>
+<div id="demo-banner" class="demo-banner" hidden>操作示範 · 只同步此瀏覽器，不影響正式遊戲</div>
+<main class="host"><header><a class="brand" href="index.html" style="text-decoration:none;color:inherit"><span class="mark">70</span>基甸賓果</a><span id="connection" class="pill">連線中</span></header>
+<div class="eyebrow">HOST CONTROL</div><h1>一起期待下一個號碼。</h1>
+<section id="login-panel" class="card login-card"><div class="login-symbol">✦</div><h2>主持人登入</h2><p>使用已授權的 Google 帳號登入，<br>就能控制現場抽號與電視畫面。</p><button id="login" class="gold" disabled>正在準備 Google 登入…</button><p id="login-error" class="error" role="alert"></p><p class="hint">請使用 Chrome 或 Safari 開啟。</p></section>
+<div id="controls" hidden><div class="account"><span id="account"></span><button id="logout">登出</button></div>
+<section class="card"><div id="control-status" class="host-status">正在確認主持權…</div><button id="takeover" hidden style="width:100%;margin-top:12px">接手主持</button></section>
+<section class="card current"><span class="eyebrow">目前開出號碼</span><div id="current" class="current-number">—</div><div class="progress"><span>已開 <strong id="count">0</strong></span><span>剩餘 <strong id="remaining">70</strong></span></div><button id="draw" class="gold" disabled>抽下一號</button><p id="draw-hint" class="hint">請先開始新局</p></section>
+<section class="card"><h2>電視連線狀態</h2><div id="devices" class="muted">尚無顯示端連線</div><p class="hint">電腦請開啟「賓果電視控制.exe」，或開啟顯示頁。</p><a id="display-link" href="display.html" target="_blank" rel="noopener">開啟電視顯示頁</a></section>
+<section class="card"><h2>現場控制</h2><div class="actions"><button id="celebrate">BINGO 慶祝</button><button id="sound-test">測試音效</button></div><div class="actions" style="margin-top:10px"><button id="black">電視黑幕</button><button id="show">恢復畫面</button></div><button id="reset" class="danger" style="width:100%;margin-top:16px">開始新局</button></section>
+<section class="card"><details><summary>抽號與音效設定</summary><label class="setting">動畫時間<select id="duration"><option value="2000">2 秒</option><option value="3000" selected>3 秒</option><option value="5000">5 秒</option></select></label><label class="setting">開啟音效<input id="sound" type="checkbox" checked></label><label class="setting">音量<input id="volume" type="range" min="0" max="100" value="65"></label><p class="hint">EXE 音效由 Windows 播放；一般瀏覽器需先在顯示頁點「啟用音效」。</p></details></section>
+<section class="card"><h2>完整開出順序</h2><div id="history" class="history"><p class="muted">等待第一個號碼</p></div></section></div>
+<footer>基甸賓果 70 <span class="version">v1.0.0</span></footer></main>
+<dialog id="confirm"><h2 id="confirm-title"></h2><p id="confirm-text"></p><div class="actions"><button id="cancel">取消</button><button id="accept" class="gold">確認</button></div></dialog><div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="js/host.js?v=1.0.0"></script></body></html>

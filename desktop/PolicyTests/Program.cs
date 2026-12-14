@@ -1,0 +1,4 @@
+using BingoStage;
+int passed=0;void Check(string name,MonitorInfo[] screens,string[]? selected,params string[] expected){var result=MonitorPolicy.Select(screens,selected);if(!result.SequenceEqual(expected))throw new Exception(name+": "+string.Join(",",result));passed++;Console.WriteLine("PASS "+name);}
+var a=new MonitorInfo("a",true);var b=new MonitorInfo("b",false);var c=new MonitorInfo("c",false);var d=new MonitorInfo("d",false);
+Check("no displays",[],null);Check("primary fallback",[a],null,"a");Check("one extended display",[a,b],null,"b");Check("all three extended displays",[a,b,c,d],null,"b","c","d");Check("primary need not be first",[b,c,a,d],null,"b","c","d");Check("manual selection",[a,b,c,d],["c","d"],"c","d");Check("missing selection excluded",[a,b],["c"]);Check("duplicate selection removed",[a,b],["b","b"],"b");Check("single monitor ignores old selection",[a],["b"],"a");Console.WriteLine($"{passed} monitor policy tests passed.");
