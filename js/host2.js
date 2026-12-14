@@ -1,6 +1,8 @@
 import {connect,explain} from './backend.js?v=1.0.11';
+import {installHaptics} from './haptics.js?v=1.0.15';
 import {visibleNumbers,canDraw,onlineDevices} from './core.js?v=1.0.11';
 import {grantActive,secondaryDraw,trackHost2Presence} from './host2-core.js?v=1.0.11';
+installHaptics();
 const $=id=>document.getElementById(id),client=crypto.randomUUID();
 let backend,grant=null,control=null,round=null,devices={},settings={duration:3000},busy=false,requested=false,protectedStops=[],watching=false,epoch=0;
 const fail=e=>{$('notice').textContent=explain(e);};
