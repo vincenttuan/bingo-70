@@ -1,13 +1,18 @@
 import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
-import {Sound} from './sound.js';
+import {Sound} from './sound.js?v=1.0.1';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1', sound=new Sound(), client=crypto.randomUUID();
 let backend,round=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastRollFrame=0,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
 const cells=[];for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='cell';c.textContent=n;cells.push(c);$('grid').append(c);}
 function post(message){if(native)window.chrome.webview.postMessage(message);}
-function audio(kind,duration){if(!settings.sound||black)return;if(native)post({type:'sound',kind,duration:duration||0,volume:settings.volume/100});else{sound.volume=settings.volume/100;sound.play(kind,duration);}}
+function audio(kind,duration){if(!settings.sound||settings.volume<=0||black)return false;if(native){post({type:'sound',kind,duration:duration||0,volume:settings.volume/100});return true;}sound.volume=settings.volume/100;return sound.play(kind,duration);}
+function audioStatus(){if(native)return;$('enable-sound').textContent=sound.ready?'關閉本機音效':'啟用音效';$('audio-notice').hidden=false;
+ const message=!settings.sound?'主持人已關閉音效，請在手機「抽號與音效設定」開啟。':settings.volume<=0?'主持人設定的音量為 0，請在手機提高音量。':!sound.ready?'音效尚未啟用：請在這台顯示裝置點右下角「啟用音效」。':'音效已啟用 · 可按「試聽音效」。若聽不到，請檢查分頁靜音與電腦音訊輸出。';
+ $('audio-status').textContent=message;$('audio-notice').classList.toggle('audio-ready',!!sound.ready&&settings.sound&&settings.volume>0);$('test-sound').disabled=!sound.ready||!settings.sound||settings.volume<=0;
+}
+async function enableAudio(){try{await sound.enable();$('audio-start').hidden=true;audio('test');audioStatus();}catch(e){$('audio-start-error').textContent=e.message;$('audio-start').hidden=false;}report();}
 function stop(){sound.stop();post({type:'sound',kind:'stop'});}
-async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:stageActive&&!black,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&(native?nativeAudio:sound.enabled),kind:native?'exe':'browser'});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
+async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:stageActive&&!black,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&settings.volume>0&&(native?nativeAudio:sound.ready),kind:native?'exe':'browser'});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
 function celebrate(){clearTimeout(celebrationTimer);$('celebration').hidden=false;audio('celebrate');celebrationTimer=setTimeout(()=>$('celebration').hidden=true,4500);}
 for(let i=0;i<45;i++){const c=document.createElement('i');c.className='confetti';c.style.setProperty('--x',(i*37%100)+'%');c.style.setProperty('--delay',-(i%10)/4+'s');c.style.setProperty('--c',['#ffd77b','#82ead0','#c5adff','#fff'][i%4]);$('celebration').append(c);}
 function setBlack(value){black=value;$('blackout').hidden=value===false;if(value)stop();post({type:'black',value});report();}
@@ -21,14 +26,17 @@ function animate(time){
  }
  requestAnimationFrame(animate);
 }
-$('enable-sound').onclick=async()=>{if(sound.enabled){sound.enabled=false;stop();$('enable-sound').textContent='啟用音效';}else{try{await sound.enable();audio('test');$('enable-sound').textContent='音效已啟用';}catch{$('enable-sound').textContent='音效啟用失敗，請重試';}}report();};
+$('enable-sound').onclick=async()=>{if(sound.ready){sound.disable();audioStatus();report();}else await enableAudio();};
+$('start-audio').onclick=enableAudio;$('skip-audio').onclick=()=>{$('audio-start').hidden=true;audioStatus();};$('test-sound').onclick=()=>{audio('test');audioStatus();};
+sound.onStateChange=()=>{audioStatus();report();};
+if(!native){$('audio-start').hidden=false;audioStatus();}
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
 if(native){$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
 try{
  backend=await connect('display');if(backend.demo){$('footer-note').textContent='操作示範 · 只同步此瀏覽器';$('round-label').textContent='DEMO · 示範場次';}
  devicePath=`devices/${backend.user().uid}/${client}`;
  backend.watch('round',value=>{if(value?.operationId!==operation){const oldId=round?.id;operation=value?.operationId||'';rollingStarted=false;stop();if(oldId!==value?.id){$('celebration').hidden=true;clearTimeout(celebrationTimer);setBlack(false);}round=value;paintKey='';reportedCount=-1;}},e=>{$('warning').hidden=false;$('warning').textContent=explain(e);});
- backend.watch('settings',value=>{settings={sound:true,volume:65,...value};if(!settings.sound)stop();report();});
+ backend.watch('settings',value=>{settings={sound:true,volume:65,...value};if(!settings.sound||settings.volume<=0)stop();audioStatus();report();});
  backend.watch('command',c=>{if(!c||c.id===lastCommand)return;lastCommand=c.id;if(backend.now()-c.issuedAt>8000||backend.now()<c.issuedAt-2000)return;if(c.action==='celebrate')celebrate();if(c.action==='test')audio('test');if(c.action==='black')setBlack(true);if(c.action==='show')setBlack(false);});
  backend.connection(async online=>{$('connection').textContent=online?'已連線 · 等待主持人':'連線中斷';$('connection').className='pill '+(online?'online':'offline');$('warning').hidden=online;if(!online)$('warning').textContent='連線中斷 · 保留最後進度，正在重新連線';else{await backend.disconnectRemove(devicePath);await report();post({type:'ready',version:VERSION});}});
  heartbeat=setInterval(report,10000);requestAnimationFrame(animate);
