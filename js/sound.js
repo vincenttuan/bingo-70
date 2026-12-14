@@ -1,7 +1,9 @@
 export class Sound {
  constructor(createContext=()=>{const Context=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Context)throw Error('此瀏覽器不支援音效，請使用 Chrome、Edge 或 Safari。');return new Context();}){this.ctx=null;this.nodes=[];this.enabled=false;this.volume=.65;this.createContext=createContext;this.onStateChange=()=>{};}
  get ready(){return this.enabled&&this.ctx?.state==='running';}
- async enable(){if(!this.ctx||this.ctx.state==='closed'){this.ctx=this.createContext();this.ctx.onstatechange=()=>this.onStateChange();}await this.ctx.resume();this.enabled=this.ctx.state==='running';this.onStateChange();if(!this.enabled)throw Error('瀏覽器仍暫停音效，請再點一次啟用按鈕。');return true;}
+ prepare(){if(!this.ctx||this.ctx.state==='closed'){this.ctx=this.createContext();this.ctx.onstatechange=()=>this.onStateChange();}}
+ autoStart(){this.prepare();this.enabled=true;this.ctx.resume().then(()=>this.onStateChange()).catch(()=>this.onStateChange());return this.ready;}
+ async enable(){this.prepare();await this.ctx.resume();this.enabled=this.ctx.state==='running';this.onStateChange();if(!this.enabled)throw Error('瀏覽器仍暫停音效，請再點一次啟用按鈕。');return true;}
  disable(){this.enabled=false;this.stop();this.onStateChange();}
  stop(){for(const n of this.nodes){try{n.stop();}catch{}}this.nodes=[];}
  play(kind,duration=3000){if(!this.ready||this.volume<=0)return false;this.stop();const t=this.ctx.currentTime;

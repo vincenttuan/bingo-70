@@ -1,6 +1,6 @@
 import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
-import {Sound} from './sound.js?v=1.0.1';
+import {Sound} from './sound.js?v=1.0.2';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1', sound=new Sound(), client=crypto.randomUUID();
 let backend,round=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastRollFrame=0,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
 const cells=[];for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='cell';c.textContent=n;cells.push(c);$('grid').append(c);}
@@ -28,8 +28,8 @@ function animate(time){
 }
 $('enable-sound').onclick=async()=>{if(sound.ready){sound.disable();audioStatus();report();}else await enableAudio();};
 $('start-audio').onclick=enableAudio;$('skip-audio').onclick=()=>{$('audio-start').hidden=true;audioStatus();};$('test-sound').onclick=()=>{audio('test');audioStatus();};
-sound.onStateChange=()=>{audioStatus();report();};
-if(!native){$('audio-start').hidden=false;audioStatus();}
+sound.onStateChange=()=>{if(sound.ready)$('audio-start').hidden=true;audioStatus();report();};
+if(!native){try{$('audio-start').hidden=sound.autoStart();}catch(e){$('audio-start').hidden=false;$('audio-start-error').textContent=e.message;}audioStatus();}
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
 if(native){$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
 try{
