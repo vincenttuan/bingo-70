@@ -2,6 +2,7 @@
   "archive": "小瑪莉BAR台.rar",
   "providedBy": "user",
   "processing": "Original pitch and speed; mono conversion, leading silence trim, gain and short fades.",
+  "revealRepeats": 2,
   "sources": [
     {
       "source": "Run.mp3",
@@ -40,13 +41,13 @@
     },
     {
       "file": "retro-reveal.wav",
-      "seconds": 1.8,
-      "sha256": "32153eb7d837912e619e8fda81e6fa56d7b1fce6ed7be8982f0c9fc7535ac71c"
+      "seconds": 3.6,
+      "sha256": "ffb998a8a375b805c8a36b7a17e802a12ba0da4d6860d99b4cde3ce49c4848eb"
     },
     {
       "file": "retro-test.wav",
-      "seconds": 3.8,
-      "sha256": "fe9774de3cd6e35586ebc14bfe203c50e45374be8b879a4b3bf092f4fb6083cb"
+      "seconds": 5.6,
+      "sha256": "0fdb6370e26d695a9efb6ad966b930406e9dcdfa336494fa19b95e0348d6fff8"
     },
     {
       "file": "retro-celebrate.wav",

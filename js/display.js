@@ -1,7 +1,7 @@
 import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
-import {wheelPosition} from './wheel.js?v=1.0.5';
-import {Sound} from './sound.js?v=1.0.5';
+import {wheelPosition} from './wheel.js?v=1.0.6';
+import {Sound} from './sound.js?v=1.0.6';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1',webAudio=!native||params.get('sound')==='web', sound=new Sound(), client=crypto.randomUUID();
 let backend,round=null,drawAudio=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
