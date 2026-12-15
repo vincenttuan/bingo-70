@@ -1,7 +1,7 @@
 import {rulesVisible,rulesUpdate,rulesFeedback} from './rules-screen.js?v=1.0.17';
 import {explain} from './backend.js?v=1.0.16';
 
-export function initRulesControls({backend,getState,onChange,onError}){
+export function initRulesControls({backend,getState,onChange,onError,confirmShow=true}){
   const $=id=>document.getElementById(id);let pending=false;
   function paint(){
     const {screen,round,devices,authorized,busy}=getState(),now=backend.now(),online=backend.connected();
@@ -25,7 +25,7 @@ export function initRulesControls({backend,getState,onChange,onError}){
     }catch(e){onError('遊戲規則操作未完成：'+explain(e));}
     finally{pending=false;onChange();}
   }
-  $('rules-show').onclick=()=>{if(!$('rules-show').disabled)$('rules-confirm').showModal();};
+  $('rules-show').onclick=()=>{if($('rules-show').disabled)return;if(confirmShow)$('rules-confirm').showModal();else void change(true);};
   $('rules-confirm-cancel').onclick=()=>$('rules-confirm').close();
   $('rules-confirm-accept').onclick=()=>change(true);
   $('rules-hide').onclick=()=>change(false);

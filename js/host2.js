@@ -1,4 +1,4 @@
-import {initRulesControls} from './rules-controls.js?v=1.0.17';
+import {initRulesControls} from './rules-controls.js?v=1.0.19';
 import {connect,explain} from './backend.js?v=1.0.16';
 import {visibleNumbers,canDraw,onlineDevices} from './core.js?v=1.0.17';
 import {grantActive,secondaryDraw,trackHost2Presence} from './host2-core.js?v=1.0.17';
@@ -65,7 +65,7 @@ try{
   }));
   authorizedHost=identity.authorized;identityEmail=identity.email;
   backend=authorizedHost?hostBackend:await connect('host2');const uid=backend.user().uid;
-  rulesControls=initRulesControls({backend,getState:()=>({screen,round,devices,authorized:approved(),busy}),onChange:paint,onError:message=>{$('notice').textContent=message;}});
+  rulesControls=initRulesControls({backend,confirmShow:false,getState:()=>({screen,round,devices,authorized:approved(),busy}),onChange:paint,onError:message=>{$('notice').textContent=message;}});
   backend.watch('rulesScreen',v=>{screen=v;paint();},fail);
   $('access-code').textContent=uid.slice(0,6);$('demo-banner').hidden=!backend.demo;
   if(!authorizedHost){
