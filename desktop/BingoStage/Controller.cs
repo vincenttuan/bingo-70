@@ -6,14 +6,16 @@ internal sealed class Controller : Form
  private readonly Settings settings=Settings.Load();private readonly Dictionary<string,TvForm> televisions=[];private readonly AudioEngine audio=new();
  private readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.FromArgb(255,215,123),Padding=new Padding(20),Font=new Font("Microsoft JhengHei UI",13)};
  private readonly System.Windows.Forms.Timer timer=new(){Interval=1000};private readonly SemaphoreSlim gate=new(1,1);private CoreWebView2Environment? environment;
- private bool audioEnabled=true,suspended,closing;private readonly Button audioToggle,testSound;private string topology="";
+ private bool audioEnabled=true,suspended,closing;private readonly Button audioToggle,testSound,closeScreens;private string topology="";
  public Controller(EventWaitHandle wake)
  {
-  Text="基甸賓果 70｜電視控制 v"+Program.Version+(Program.Demo?"【示範】":"");Size=new Size(720,520);MinimumSize=new Size(680,480);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(7,19,33);ForeColor=Color.White;Font=new Font("Microsoft JhengHei UI",11);KeyPreview=true;KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Return();};
+  Text="基甸賓果 70｜電視控制 v"+Program.Version+(Program.Demo?"【示範】":"");Size=new Size(760,600);MinimumSize=new Size(720,560);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(7,19,33);ForeColor=Color.White;Font=new Font("Microsoft JhengHei UI",11);KeyPreview=true;KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Escape)Return();};
   var title=new Label{Text="基甸賓果 70",Dock=DockStyle.Top,Height=70,TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Microsoft JhengHei UI",23,FontStyle.Bold)};
   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(16)};
   Button AddButton(string text,Func<Task> fn){var b=new Button{Text=text,AutoSize=true,Height=48,Padding=new Padding(8),BackColor=Color.FromArgb(26,44,64),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.Click+=async(_,_)=>{try{await fn();}catch(Exception e){Program.Report(e);}};bar.Controls.Add(b);return b;}
   AddButton("顯示所有選定螢幕",async()=>{suspended=false;await Reconcile();foreach(var tv in televisions.Values){tv.Show();tv.Black(false);}});
+  closeScreens=AddButton("關閉電視畫面",()=>{Return();return Task.CompletedTask;});
+  closeScreens.AccessibleDescription="收起所有電視遊戲視窗、停止播放音效並保留控制台及開獎進度；可再顯示恢復。";
   AddButton("黑幕",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Black(true);return Task.CompletedTask;});
   AddButton("重新載入",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Reload();return Task.CompletedTask;});
   audioToggle=AddButton("關閉音效",()=>{SetAudioEnabled(!audioEnabled);return Task.CompletedTask;});
@@ -56,7 +58,7 @@ internal sealed class Controller : Form
   if(type.GetString()=="escape"){Return();return;}
   if(type.GetString()=="sound"&&audioEnabled&&tv.AudioLeader&&!suspended){string kind=m.GetProperty("kind").GetString()??"stop";if(!new[]{"stop","roll","reveal","celebrate","test"}.Contains(kind))return;double volume=m.TryGetProperty("volume",out var v)?v.GetDouble():.65;int duration=m.TryGetProperty("duration",out var d)?(int)d.GetDouble():3000;audio.Play(kind,volume,duration);}
  }
- private void RefreshStatus(){if(closing||IsDisposed)return;status.Text=$"{televisions.Count} 個顯示視窗 · {televisions.Values.Count(t=>t.Ready)} 個已連線\n\n"+(suspended?"顯示已暫停，按「顯示所有選定螢幕」恢復。":"手機登入主持頁後，可開始新局與抽號。")+$"\n\n音效：{(audioEnabled?"已啟動":"已關閉")}（本次啟動預設開啟）"+"\n按 Esc 返回此控制視窗。\n聲音使用 Windows 目前選定的音訊輸出。";}
+ private void RefreshStatus(){if(closing||IsDisposed)return;var visible=televisions.Values.Count(t=>t.Visible);closeScreens.Enabled=visible>0;status.Text=$"{visible} 個電視畫面顯示中 · {televisions.Values.Count(t=>t.Ready)} 個已連線\n\n"+(suspended?"電視畫面已關閉，控制台與開獎進度保留。\n按「顯示所有選定螢幕」即可恢復。":"手機登入主持頁後，可開始新局與抽號。")+$"\n\n音效：{(audioEnabled?"已啟動":"已關閉")}（本次啟動預設開啟）"+"\n「關閉電視畫面」或 Esc 可收起畫面，返回桌面。\n聲音使用 Windows 目前選定的音訊輸出。";}
  private void Configure()
  {
   var screens=Screens();using var dialog=new Form{Text="賓果輸出螢幕",Size=new Size(530,400),StartPosition=FormStartPosition.CenterParent,Font=Font};
