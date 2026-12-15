@@ -25,7 +25,7 @@ try {
       $('external-status').textContent='若未自動開啟，請按「用外部瀏覽器開啟」，或複製網址貼到 Chrome／Safari。';
     },
     openExternal:href=>location.replace(href),
-    loadHost:()=>import('./host.js?v=1.0.17')
+    loadHost:()=>import('./host.js?v=1.0.20')
   });
 } catch {
   $('login-error').textContent='頁面載入失敗，請檢查網路並重新整理，或改用外部瀏覽器開啟。';

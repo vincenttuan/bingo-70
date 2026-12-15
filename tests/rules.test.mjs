@@ -264,5 +264,26 @@ try{
   await assertFails(set(ref(display,'devices/tv/screen1'),{...d,rulesVisible:'yes'}));await assertFails(set(ref(display,'devices/tv/screen1'),{...d,rulesId:1}));
   await assertFails(set(ref(display,'devices/other/screen1'),d));
  });
+
+ await check('remote screen commands require the current main controller, never a stage grant',async()=>{
+  await seed('round',base());
+  for(const action of ['tv-close','tv-show']){
+   const c={id:'remote-'+action,action,client:'publisher-new',issuedAt:Date.now()};
+   await assertSucceeds(set(ref(publisher,'command'),c));
+   for(const [db,client] of [[host,'host'],[phone,'phone'],[stranger,'stranger'],[display,'tv'],[guest,'guest']])await assertFails(set(ref(db,'command'),{...c,client}));
+   await assertFails(set(ref(publisher,'command'),{...c,issuedAt:Date.now()-20000}));
+  }
+ });
+ await check('closing during a draw is rejected while restore remains available',async()=>{
+  await seed('round',{...base(),revealAt:Date.now()+5000});
+  const c={id:'rolling-remote',action:'tv-close',client:'publisher-new',issuedAt:Date.now()};
+  await assertFails(set(ref(publisher,'command'),c));await assertSucceeds(set(ref(publisher,'command'),{...c,action:'tv-show'}));
+ });
+ await check('EXE capabilities and visibility acknowledgements are typed and device-scoped',async()=>{
+  const d={seenAt:Date.now(),ready:false,version:'1.0.0',roundId:'r',count:0,audio:false,kind:'exe',screenControl:true,screenVisible:false,screenCommandId:'close-1'};
+  await assertSucceeds(set(ref(display,'devices/tv/native'),d));
+  for(const patch of [{screenControl:'yes'},{screenVisible:1},{screenCommandId:3}])await assertFails(set(ref(display,'devices/tv/native'),{...d,...patch}));
+  await assertFails(set(ref(display,'devices/other/native'),d));
+ });
  console.log(`${passed} Firebase rules integration checks passed.`);
 }finally{await env.cleanup();}

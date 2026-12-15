@@ -6,6 +6,7 @@ internal sealed class Controller : Form
  private readonly Settings settings=Settings.Load();private readonly Dictionary<string,TvForm> televisions=[];private readonly AudioEngine audio=new();
  private readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.FromArgb(255,215,123),Padding=new Padding(20),Font=new Font("Microsoft JhengHei UI",13)};
  private readonly System.Windows.Forms.Timer timer=new(){Interval=1000};private readonly SemaphoreSlim gate=new(1,1);private CoreWebView2Environment? environment;
+ private readonly ScreenCommandGate screenCommands=new();private int heartbeatTicks;
  private bool audioEnabled=true,suspended,closing;private readonly Button audioToggle,testSound,closeScreens;private string topology="";
  public Controller(EventWaitHandle wake)
  {
@@ -13,7 +14,7 @@ internal sealed class Controller : Form
   var title=new Label{Text="基甸賓果 70",Dock=DockStyle.Top,Height=70,TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Microsoft JhengHei UI",23,FontStyle.Bold)};
   var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(16)};
   Button AddButton(string text,Func<Task> fn){var b=new Button{Text=text,AutoSize=true,Height=48,Padding=new Padding(8),BackColor=Color.FromArgb(26,44,64),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.Click+=async(_,_)=>{try{await fn();}catch(Exception e){Program.Report(e);}};bar.Controls.Add(b);return b;}
-  AddButton("顯示所有選定螢幕",async()=>{suspended=false;await Reconcile();foreach(var tv in televisions.Values){tv.Show();tv.Black(false);}});
+  AddButton("顯示所有選定螢幕",ShowScreens);
   closeScreens=AddButton("關閉電視畫面",()=>{Return();return Task.CompletedTask;});
   closeScreens.AccessibleDescription="收起所有電視遊戲視窗、停止播放音效並保留控制台及開獎進度；可再顯示恢復。";
   AddButton("黑幕",()=>{audio.Stop();foreach(var tv in televisions.Values)tv.Black(true);return Task.CompletedTask;});
@@ -25,13 +26,14 @@ internal sealed class Controller : Form
   AddButton("結束程式",()=>{Close();return Task.CompletedTask;});
   Controls.Add(status);Controls.Add(title);Controls.Add(bar);
   Shown+=async(_,_)=>{try{environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Program.DataFolder,"WebView"),new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));await Reconcile();}catch(Exception e){Program.Report(e);}};
-  timer.Tick+=async(_,_)=>{if(wake.WaitOne(0))BringControl();var key=Topology();if(key!=topology){topology=key;try{await Reconcile();}catch(Exception e){Program.Log(e.Message);}}RefreshStatus();};timer.Start();
+  timer.Tick+=async(_,_)=>{if(++heartbeatTicks%10==0)foreach(var tv in televisions.Values)tv.ReportVisibility();if(wake.WaitOne(0))BringControl();var key=Topology();if(key!=topology){topology=key;try{await Reconcile();}catch(Exception e){Program.Log(e.Message);}}RefreshStatus();};timer.Start();
   FormClosing+=(_,_)=>{closing=true;timer.Stop();audio.Dispose();foreach(var tv in televisions.Values.ToArray())tv.Close();televisions.Clear();SetThreadExecutionState(0x80000000);};
  }
  private static Screen[] Screens()=>Screen.AllScreens.OrderBy(s=>s.DeviceName,StringComparer.Ordinal).ToArray();
  private static string Topology()=>string.Join("|",Screens().Select(s=>$"{s.DeviceName}:{s.Primary}:{s.Bounds}"));
  private void BringControl(){Show();WindowState=FormWindowState.Normal;Activate();}
  private void Return(){suspended=true;audio.Stop();foreach(var tv in televisions.Values)tv.Hide();BringControl();RefreshStatus();}
+ private async Task ShowScreens(){suspended=false;await Reconcile();if(suspended||closing)return;foreach(var tv in televisions.Values){tv.Show();tv.Black(false);}RefreshStatus();}
  private async Task Reconcile()
  {
   if(environment is null||closing)return;await gate.WaitAsync();try{
@@ -52,9 +54,15 @@ internal sealed class Controller : Form
   foreach(var (id,tv) in televisions)tv.SetAudio(enabled&&id==leader);
   audioToggle.Text=enabled?"關閉音效":"啟動音效";testSound.Enabled=enabled;RefreshStatus();
  }
- private void HandleMessage(TvForm tv,JsonElement m)
+ private async void HandleMessage(TvForm tv,JsonElement m)
  {
   if(!m.TryGetProperty("type",out var type))return;
+  if(type.GetString()=="screens"){
+   if(!m.TryGetProperty("id",out var id)||id.ValueKind!=JsonValueKind.String||!m.TryGetProperty("action",out var action)||action.ValueKind!=JsonValueKind.String||!m.TryGetProperty("issuedAt",out var at)||!at.TryGetInt64(out var issuedAt))return;
+   string commandId=id.GetString()??"",kind=action.GetString()??"";
+   if(!screenCommands.TryAccept(commandId,kind,issuedAt))return;
+   try{if(kind=="tv-close")Return();else await ShowScreens();if(screenCommands.LastId==commandId)foreach(var output in televisions.Values)output.ReportVisibility(commandId);}catch(Exception e){Program.Log("Remote screens: "+e.Message);}return;
+  }
   if(type.GetString()=="escape"){Return();return;}
   if(type.GetString()=="sound"&&audioEnabled&&tv.AudioLeader&&!suspended){string kind=m.GetProperty("kind").GetString()??"stop";if(!new[]{"stop","roll","reveal","celebrate","test"}.Contains(kind))return;double volume=m.TryGetProperty("volume",out var v)?v.GetDouble():.65;int duration=m.TryGetProperty("duration",out var d)?(int)d.GetDouble():3000;audio.Play(kind,volume,duration);}
  }

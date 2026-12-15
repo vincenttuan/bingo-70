@@ -1,10 +1,11 @@
+import {nativeScreenCommand} from './tv-control.js?v=1.0.20';
 import {rulesVisible} from './rules-screen.js?v=1.0.17';
 import {connect,explain} from './backend.js';
 import {visibleNumbers,VERSION} from './core.js';
 import {wheelPosition} from './wheel.js?v=1.0.8';
 import {Sound} from './sound.js?v=1.0.8';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1',webAudio=!native||params.get('sound')==='web', sound=new Sound(), client=crypto.randomUUID();
-let backend,screen=null,rulesShown=false,round=null,drawAudio=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat,enablingAudio=false;
+let nativeScreenControl=false,screenCommandId='none',backend,screen=null,rulesShown=false,round=null,drawAudio=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat,enablingAudio=false;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const wheelCells=[];let lit=-1;
 for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='wheel-cell';c.textContent=n;const angle=((n-1)%35)*Math.PI*2/35-Math.PI/2,r=n<=35?46:35;c.style.left=(50+Math.cos(angle)*r)+'%';c.style.top=(50+Math.sin(angle)*r)+'%';wheelCells.push(c);$('wheel-track').append(c);}
@@ -18,7 +19,7 @@ function audioStatus(){if(!webAudio)return;$('enable-sound').textContent=sound.r
 }
 async function enableAudio(preview=true){if(enablingAudio)return;enablingAudio=true;try{await sound.enable();sound.error='';if(round&&backend.now()<round.revealAt)startDrawAudio();else if(preview)audio('test');}catch(e){sound.error=e.message;}finally{enablingAudio=false;audioStatus();report();}}
 function stop(){drawAudio=null;sound.stop();post({type:'sound',kind:'stop'});}
-async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:stageActive&&!black,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&settings.volume>0&&(native?(nativeAudio&&(!webAudio||sound.ready)):sound.ready),kind:native?'exe':'browser',rulesId:screen?.id||'none',rulesVisible:rulesShown});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
+async function report(){if(!backend?.connected()||!devicePath)return;const numbers=visibleNumbers(round,backend.now());try{await backend.set(devicePath,{seenAt:backend.timestamp(),ready:stageActive&&!black,version:VERSION,roundId:round?.id||'waiting',count:numbers.length,audio:settings.sound&&settings.volume>0&&(native?(nativeAudio&&(!webAudio||sound.ready)):sound.ready),kind:native?'exe':'browser',rulesId:screen?.id||'none',rulesVisible:rulesShown,screenControl:nativeScreenControl,screenVisible:stageActive,screenCommandId});}catch(e){$('warning').hidden=false;$('warning').textContent='顯示端回報失敗：'+explain(e);}}
 function syncRules(){const visible=rulesVisible(screen,round);if(visible!==rulesShown){rulesShown=visible;$('game-rules').hidden=!visible;if(visible){stop();clearTimeout(celebrationTimer);$('celebration').hidden=true;}}report();}
 function celebrate(){clearTimeout(celebrationTimer);$('celebration').hidden=false;audio('celebrate');celebrationTimer=setTimeout(()=>$('celebration').hidden=true,5000);}
 for(let i=0;i<45;i++){const c=document.createElement('i');c.className='confetti';c.style.setProperty('--x',(i*37%100)+'%');c.style.setProperty('--delay',-(i%10)/4+'s');c.style.setProperty('--c',['#ffd77b','#82ead0','#c5adff','#fff'][i%4]);$('celebration').append(c);}
@@ -48,15 +49,15 @@ if(webAudio){
  document.addEventListener('click',e=>{if(!e.isTrusted||e.target.closest?.('#enable-sound,#test-sound'))return;if(sound.enabled&&!sound.ready&&settings.sound&&settings.volume>0)void enableAudio(false);},true);
 }
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{}};
-if(native){$('test-sound').hidden=true;$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;audioStatus();report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
+if(native){$('test-sound').hidden=true;$('enable-sound').hidden=true;$('fullscreen').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();post({type:'escape'});}});window.chrome.webview.addEventListener('message',e=>{if(e.data?.type==='audio'){nativeAudio=!!e.data.enabled;audioStatus();report();}if(e.data?.type==='visibility'){stageActive=!!e.data.visible;nativeScreenControl=e.data.screenControl===true;screenCommandId=e.data.screenCommandId||'none';if(!stageActive)stop();report();}if(e.data?.type==='black')setBlack(!!e.data.value);});}
 try{
  backend=await connect('display');if(backend.demo){$('footer-note').textContent='操作示範 · 只同步此瀏覽器';$('round-label').textContent='DEMO · 示範場次';}
  devicePath=`devices/${backend.user().uid}/${client}`;
  backend.watch('round',value=>{if(value?.operationId!==operation){const oldId=round?.id;operation=value?.operationId||'';rollingStarted=false;stop();if(oldId!==value?.id){$('celebration').hidden=true;clearTimeout(celebrationTimer);setBlack(false);}round=value;delete $('stage').dataset.audioStartAt;delete $('stage').dataset.animationStartAt;paintKey='';reportedCount=-1;syncRules();startDrawAudio();}},e=>{$('warning').hidden=false;$('warning').textContent=explain(e);});
  backend.watch('rulesScreen',value=>{screen=value;syncRules();},e=>{$('warning').hidden=false;$('warning').textContent='規則畫面同步失敗：'+explain(e);});
  backend.watch('settings',value=>{settings={sound:true,volume:65,...value};if(!settings.sound||settings.volume<=0)stop();audioStatus();report();});
- backend.watch('command',c=>{if(!c||c.id===lastCommand)return;lastCommand=c.id;if(backend.now()-c.issuedAt>8000||backend.now()<c.issuedAt-2000)return;if(c.action==='celebrate')celebrate();if(c.action==='test')audio('test');if(c.action==='black')setBlack(true);if(c.action==='show')setBlack(false);});
+ backend.watch('command',c=>{if(!c||c.id===lastCommand)return;lastCommand=c.id;if(backend.now()-c.issuedAt>8000||backend.now()<c.issuedAt-2000)return;const screenCommand=nativeScreenCommand(c,{native,supported:nativeScreenControl,now:backend.now()});if(screenCommand)post(screenCommand);if(c.action==='celebrate')celebrate();if(c.action==='test')audio('test');if(c.action==='black')setBlack(true);if(c.action==='show')setBlack(false);});
  backend.connection(async online=>{$('connection').textContent=online?'已連線 · 等待主持人':'連線中斷';$('connection').className='pill '+(online?'online':'offline');$('warning').hidden=online;if(!online)$('warning').textContent='連線中斷 · 保留最後進度，正在重新連線';else{await backend.disconnectRemove(devicePath);await report();post({type:'ready',version:VERSION});}});
- heartbeat=setInterval(report,10000);requestAnimationFrame(animate);
+ heartbeat=setInterval(()=>{if(!nativeScreenControl)report();},10000);requestAnimationFrame(animate);
  window.addEventListener('pagehide',()=>{clearInterval(heartbeat);backend.set(devicePath,null).catch(()=>{});});
 }catch(e){$('warning').hidden=false;$('warning').textContent=explain(e);$('caption').textContent='連線失敗，請重新載入';$('connection').textContent='尚未就緒';post({type:'error',message:explain(e)});}

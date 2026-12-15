@@ -397,7 +397,7 @@
         ".validate": "newData.isNumber()"
       },
       "action": {
-        ".validate": "newData.val() === 'celebrate' || newData.val() === 'test' || newData.val() === 'black' || newData.val() === 'show'"
+        ".validate": "newData.val() === 'celebrate' || newData.val() === 'test' || newData.val() === 'black' || newData.val() === 'show' || newData.val() === 'tv-show' || (newData.val() === 'tv-close' && (!root.child('round').exists() || now >= root.child('round/revealAt').val()))"
       },
       "$other": {
         ".validate": false
@@ -435,6 +435,15 @@
           },
           "rulesVisible": {
             ".validate": "newData.isBoolean()"
+          },
+          "screenControl": {
+            ".validate": "newData.isBoolean()"
+          },
+          "screenVisible": {
+            ".validate": "newData.isBoolean()"
+          },
+          "screenCommandId": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
           },
           "$other": {
             ".validate": false
