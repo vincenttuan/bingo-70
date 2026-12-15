@@ -1,4 +1,4 @@
-import {canDraw,drawRound} from './core.js?v=1.0.11';
+import {canDraw,drawRound} from './core.js?v=1.0.17';
 export const GRANT_MS=43100000;
 export function grantActive(grant,control,now){
   return !!(grant&&control&&grant.expiresAt>now&&grant.controllerUid===control.uid&&grant.controllerClient===control.client&&grant.controllerIssuedAt===control.issuedAt);
@@ -13,9 +13,9 @@ export function accessUpdate(current,{uid,allow,control,client,now}){
   else for(const key of Object.keys(grants))delete grants[key];
   return {client,issuedAt:now,...(Object.keys(grants).length?{grants}:{})};
 }
-export function secondaryDraw(round,{expected,grant,control,devices,connected,uid,operationId,issuedAt,now,duration,authorizedHost=false}){
+export function secondaryDraw(round,{expected,grant,control,devices,connected,uid,operationId,issuedAt,now,duration,screen,authorizedHost=false}){
   if(!connected||(!authorizedHost&&!grantActive(grant,control,now))||now-issuedAt>8000||round?.operationId!==expected)return;
-  if(!canDraw({round,connected,controlling:true,devices,now}))return;
+  if(!canDraw({round,connected,controlling:true,devices,now,screen}))return;
   return drawRound(round,{operationId,client:uid,now:issuedAt,duration});
 }
 

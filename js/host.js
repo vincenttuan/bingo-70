@@ -1,8 +1,9 @@
+import {initRulesControls} from './rules-controls.js?v=1.0.17';
 import {initHost2Approvals} from './host2-approvals.js?v=1.0.11';
 import {connect,explain} from './backend.js?v=1.0.11';
-import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.7';
+import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.17';
 const $=id=>document.getElementById(id), client=crypto.randomUUID();
-let approvals=null, backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
+let rulesControls,screen=null,approvals=null, backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
 const controlling=()=>authorized&&control?.uid===backend.user()?.uid&&control?.client===client;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
 function confirmAction(title,text){$('confirm-title').textContent=title;$('confirm-text').textContent=text;$('confirm').showModal();return new Promise(resolve=>{const done=v=>{$('confirm').close();$('accept').onclick=null;$('cancel').onclick=null;resolve(v);};$('accept').onclick=()=>done(true);$('cancel').onclick=()=>done(false);$('confirm').oncancel=e=>{e.preventDefault();done(false);};});}
@@ -19,9 +20,10 @@ async function claim(force=false){
  if(force&&!result.committed)throw Error('接手未完成，請重新確認主持權');
 }
 async function changeRound(reset=false){
- requireControl();const issuedAt=backend.now(), operationId=crypto.randomUUID(), oldId=round?.id, oldCount=round?.count, id=crypto.randomUUID();let failure='操作狀態已改變，請查看最新進度';
+ requireControl();if(!reset&&(rulesControls?.visible()||rulesControls?.pending))throw Error('請先關閉遊戲規則，再抽下一號。');const issuedAt=backend.now(), operationId=crypto.randomUUID(), oldId=round?.id, oldCount=round?.count, id=crypto.randomUUID();let failure='操作狀態已改變，請查看最新進度';
  const result=await backend.transact('round',current=>{
    if(!controlling()||backend.now()-issuedAt>8000){failure='操作已過期，請核對進度後重試';return;}
+   if(!reset&&(rulesControls?.visible()||rulesControls?.waitingForTv())){failure='請等待規則關閉並確認電視恢復號碼畫面';return;}
    if(current?.operationId===operationId)return current;
    if(current?.id!==oldId||current?.count!==oldCount)return;
    try{return reset?newRound({id,operationId,client,now:issuedAt}):drawRound(current,{operationId,client,now:issuedAt,duration:settings.duration});}catch(e){failure=e.message;return;}
@@ -61,14 +63,14 @@ async function saveRepair(){
  $('repair-dialog').close();toast(`已儲存 ${numbers.length} 個已開號碼，電視將同步更新。`);
 }
 function paint(){
- if(!backend)return;approvals?.paint();const now=backend.now(), online=backend.connected(), mine=controlling(), visible=visibleNumbers(round,now), rolling=round&&now<round.revealAt;
+ if(!backend)return;rulesControls?.paint();approvals?.paint();const now=backend.now(), online=backend.connected(), mine=controlling(), visible=visibleNumbers(round,now), rolling=round&&now<round.revealAt;
  $('connection').textContent=backend.demo?'示範模式':online?'已連線':'連線中斷';$('connection').className='pill '+(online?'online':'offline');
  $('control-status').textContent=mine?'你正在主持本場遊戲':control?`目前由 ${control.email} 的另一個裝置主持。你可以查看進度或接手。`:'目前尚無主持人，請接手主持。';
  $('takeover').hidden=mine;$('takeover').disabled=busy||!online;
  $('current').textContent=rolling?'…':visible.at(-1)||'—';$('count').textContent=visible.length;$('remaining').textContent=70-visible.length;
- const active=onlineDevices(devices,now), drawingAllowed=canDraw({round,connected:online,controlling:mine,devices,now});
- $('draw').disabled=busy||!drawingAllowed;$('draw').textContent=rolling?'正在揭曉…':round?.count===70?'本局已抽完':'抽下一號';
- $('draw-hint').textContent=!online?'連線中斷，暫停抽號':!mine?'請先取得主持權':!round?'請點「開始新局」':!active.length?'等待電視顯示端就緒':rolling?'請等待動畫完成，再抽下一號':round.count===70?'70 個號碼已全部開出':'確認大家已劃記，再抽下一個號碼';
+ const active=onlineDevices(devices,now), drawingAllowed=canDraw({round,connected:online,controlling:mine,devices,now,screen});
+ $('draw').disabled=busy||rulesControls?.pending||!drawingAllowed;$('draw').textContent=rolling?'正在揭曉…':round?.count===70?'本局已抽完':'抽下一號';
+ $('draw-hint').textContent=rulesControls?.visible()?'規則顯示中，請先關閉遊戲規則再抽號':rulesControls?.waitingForTv()?'等待電視返回號碼畫面，再繼續抽號':!online?'連線中斷，暫停抽號':!mine?'請先取得主持權':!round?'請點「開始新局」':!active.length?'等待電視顯示端就緒':rolling?'請等待動畫完成，再抽下一號':round.count===70?'70 個號碼已全部開出':'確認大家已劃記，再抽下一個號碼';
  for(const id of ['reset','celebrate','sound-test','black','show','duration','sound','volume'])$(id).disabled=busy||!mine||!online;
  $('reset').textContent=round?'重新開局':'開始新局';$('repair-open').disabled=busy||!mine||!online||!!rolling;paintRepair();
  const key=JSON.stringify([visible,active.map(d=>[d.id,d.count,d.roundId,d.audio,d.kind]),round?.id]);
@@ -78,12 +80,12 @@ function paint(){
 async function session(){
  approvals?.close();approvals=null;
  $('repair-dialog').close();
- unsub.forEach(fn=>fn());unsub=[];authorized=false;control=null;devices={};round=null;
+ unsub.forEach(fn=>fn());unsub=[];authorized=false;control=null;devices={};round=null;screen=null;
  if(backend.user()){
    if(!await backend.allowed()){$('login-error').textContent='此 Google 帳號沒有主持權限。請改用已授權帳號。';await backend.logout();return;}
    authorized=true;$('account').textContent=backend.user().email;
    approvals=initHost2Approvals({backend,client,controlling,getControl:()=>control,runAction:action,onError:e=>toast(explain(e))});
-   for(const [path,fn] of [['round',v=>round=v],['control',v=>control=v],['devices',v=>devices=v||{}],['settings',v=>{settings={duration:3000,sound:true,volume:65,...v};$('duration').value=settings.duration;$('sound').checked=settings.sound;$('volume').value=settings.volume;}]])unsub.push(backend.watch(path,v=>{fn(v);paint();},e=>toast(explain(e))));
+   for(const [path,fn] of [['rulesScreen',v=>screen=v],['round',v=>round=v],['control',v=>control=v],['devices',v=>devices=v||{}],['settings',v=>{settings={duration:3000,sound:true,volume:65,...v};$('duration').value=settings.duration;$('sound').checked=settings.sound;$('volume').value=settings.volume;}]])unsub.push(backend.watch(path,v=>{fn(v);paint();},e=>toast(explain(e))));
  }
  $('login-panel').hidden=authorized;$('controls').hidden=!authorized;paint();
 }
@@ -99,6 +101,6 @@ $('reset').onclick=()=>action(async()=>{if(!round||await confirmAction('重新�
 for(const [id,cmd] of [['celebrate','celebrate'],['sound-test','test'],['black','black'],['show','show']])$(id).onclick=()=>action(()=>command(cmd));
 for(const id of ['duration','sound','volume'])$(id).onchange=()=>action(async()=>{requireControl();await backend.set('settings',{duration:+$('duration').value,sound:$('sound').checked,volume:+$('volume').value,client,issuedAt:backend.now()});});
 try{
- backend=await connect('host');$('demo-banner').hidden=!backend.demo;if(backend.demo){$('display-link').href='display.html?mode=demo';$('host2-link').href='host2.html?mode=demo';}
+ backend=await connect('host');rulesControls=initRulesControls({backend,getState:()=>({screen,round,devices,authorized:authorized,busy}),onChange:paint,onError:toast});$('demo-banner').hidden=!backend.demo;if(backend.demo){$('display-link').href='display.html?mode=demo';$('host2-link').href='host2.html?mode=demo';}
  $('login').disabled=false;$('login').textContent='使用 Google 登入';backend.authChanged(()=>session().catch(e=>toast(explain(e))));backend.connection(()=>paint());setInterval(paint,200);
 }catch(e){$('login-error').textContent=explain(e);$('connection').textContent='連線失敗';$('login').textContent='重新整理後重試';}

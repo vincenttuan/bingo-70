@@ -10,5 +10,5 @@ $('external-copy').onclick=async()=>{
 try{
  await bootHost({userAgent:navigator.userAgent,href:location.href,page:'host2.html',
   showExternal(){for(const id of ['google-panel','access-panel','workspace'])$(id).hidden=true;$('external-panel').hidden=false;$('connection').textContent='請切換瀏覽器';},
-  openExternal:href=>location.replace(href),loadHost:()=>import('./host2.js?v=1.0.16')});
+  openExternal:href=>location.replace(href),loadHost:()=>import('./host2.js?v=1.0.17')});
 }catch{$('notice').textContent='頁面載入失敗，請檢查網路並重新整理。';$('connection').textContent='載入失敗';}

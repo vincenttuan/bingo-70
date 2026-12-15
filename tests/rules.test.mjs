@@ -206,5 +206,63 @@ try{
   const results=await Promise.allSettled([set(ref(publisher,'round'),drawRound(r,{operationId:'main-direct-race',client:'publisher-new',now:Date.now(),duration:3000,pick:()=>0})),set(ref(host,'round'),drawRound(r,{operationId:'stage-direct-race',client:'host',now:Date.now(),duration:3000,pick:()=>0}))]);
   if(results.filter(r=>r.status==='fulfilled').length!==1)throw Error('Expected one direct draw winner');
  });
+
+ let rulesSequence=0;
+ const screenState=async(visible,uid)=>({id:'screen-'+(++rulesSequence),previousId:(await get(ref(publisher,'rulesScreen/id'))).val()||'none',visible,roundOperation:(await get(ref(publisher,'round/operationId'))).val()||'none',uid,issuedAt:Date.now()});
+ await check('both trusted Google hosts can show and close rules without taking control',async()=>{
+  await seed('round',base());await seed('rulesScreen',null);
+  for(const [db,uid] of [[host,'host'],[publisher,'publisher']]){await assertSucceeds(set(ref(db,'rulesScreen'),await screenState(true,uid)));await assertSucceeds(set(ref(db,'rulesScreen'),await screenState(false,uid)));}
+ });
+ await check('only currently approved anonymous stage hosts can control rules',async()=>{
+  await assertSucceeds(set(ref(publisher,'host2Access'),accessFor({phone:grantFor()})));
+  await assertSucceeds(set(ref(phone,'rulesScreen'),await screenState(true,'phone')));
+  for(const [db,uid] of [[phone2,'phone2'],[display,'tv'],[guest,'guest'],[stranger,'stranger'],[unverified,'unverified'],[password,'password']])await assertFails(set(ref(db,'rulesScreen'),await screenState(false,uid)));
+  await assertSucceeds(set(ref(phone,'rulesScreen'),await screenState(false,'phone')));
+  await assertSucceeds(set(ref(publisher,'host2Access'),accessFor(null)));
+  await assertFails(set(ref(phone,'rulesScreen'),await screenState(true,'phone')));
+  await assertSucceeds(set(ref(publisher,'host2Access'),accessFor({phone:grantFor()})));
+  await seed('host2Access/grants/phone/expiresAt',Date.now()-1);await assertFails(set(ref(phone,'rulesScreen'),await screenState(true,'phone')));
+  await assertSucceeds(set(ref(publisher,'host2Access'),accessFor({phone:grantFor()})));
+  await seed('control/issuedAt',Date.now()+1);await assertFails(set(ref(phone,'rulesScreen'),await screenState(true,'phone')));
+  mainControl=(await get(ref(publisher,'control'))).val();await assertSucceeds(set(ref(publisher,'host2Access'),accessFor({phone:grantFor()})));
+ });
+ await check('rules validate state shape, identity, fresh time and compare-and-set revision',async()=>{
+  const c=await screenState(true,'host');
+  for(const patch of [{uid:'publisher'},{visible:'yes'},{roundOperation:'old'},{previousId:'old'},{issuedAt:Date.now()-20000},{extra:'x'}])await assertFails(set(ref(host,'rulesScreen'),{...c,...patch}));
+  await assertFails(set(ref(host,'rulesScreen'),null));await assertFails(set(ref(host,'rulesScreen'),{id:'partial'}));
+  await assertSucceeds(set(ref(host,'rulesScreen'),c));await assertFails(set(ref(host,'rulesScreen'),c));
+ });
+ await check('rules screen blocks every draw path but closing preserves the original game progress',async()=>{
+  const r=(await get(ref(host,'round'))).val();
+  for(const [db,client] of [[host,'host'],[publisher,'publisher-new'],[phone,'phone']])await assertFails(set(ref(db,'round'),drawRound(r,{operationId:'blocked-'+client,client,now:Date.now(),duration:3000,pick:()=>0})));
+  await assertSucceeds(set(ref(phone,'rulesScreen'),await screenState(false,'phone')));
+  if(JSON.stringify((await get(ref(host,'round'))).val())!==JSON.stringify(r))throw Error('Rules changed game progress');
+  await assertSucceeds(set(ref(host,'round'),drawRound(r,{operationId:'after-hide',client:'host',now:Date.now(),duration:3000,pick:()=>0})));
+  await assertFails(set(ref(host,'rulesScreen'),await screenState(true,'host')));
+ });
+ await check('concurrent show and draw accept exactly one and reject a stale screen close',async()=>{
+  for(let i=0;i<3;i++){
+   await seed('round',base());await seed('rulesScreen',null);const r=base();await seed('round',r);
+   const show=await screenState(true,'host'),draw=drawRound(r,{operationId:'screen-race-'+i,client:'publisher-new',now:Date.now(),duration:3000,pick:()=>0});
+   const results=await Promise.allSettled([set(ref(host,'rulesScreen'),show),set(ref(publisher,'round'),draw)]);
+   if(results.filter(x=>x.status==='fulfilled').length!==1)throw Error('Show/draw race accepted both or neither');
+  }
+  await seed('round',base());await seed('rulesScreen',null);
+  await assertSucceeds(set(ref(host,'rulesScreen'),await screenState(true,'host')));
+  const stale=await screenState(false,'host');await assertSucceeds(set(ref(publisher,'rulesScreen'),await screenState(false,'publisher')));
+  await assertSucceeds(set(ref(publisher,'rulesScreen'),await screenState(true,'publisher')));await assertFails(set(ref(host,'rulesScreen'),stale));
+ });
+ await check('new round dismisses old rules and permits drawing; rules can be shown before the first round',async()=>{
+  const reset=newRound({id:'new-rules-round',operationId:'new-rules-op',client:'publisher-new',now:Date.now()});
+  await assertSucceeds(set(ref(publisher,'round'),reset));await assertSucceeds(set(ref(host,'round'),drawRound(reset,{operationId:'new-rules-draw',client:'host',now:Date.now(),duration:3000,pick:()=>0})));
+  await seed('round',null);await assertSucceeds(set(ref(host,'rulesScreen'),await screenState(true,'host')));
+  await assertSucceeds(set(ref(publisher,'round'),reset));
+ });
+ await check('display acknowledgements validate types and stay scoped to their own device',async()=>{
+  const d={seenAt:Date.now(),ready:true,version:'1.0.0',roundId:'r',count:0,audio:true,kind:'browser',rulesId:'screen-1',rulesVisible:true};
+  await assertSucceeds(set(ref(display,'devices/tv/screen1'),d));
+  await assertFails(set(ref(display,'devices/tv/screen1'),{...d,rulesVisible:'yes'}));await assertFails(set(ref(display,'devices/tv/screen1'),{...d,rulesId:1}));
+  await assertFails(set(ref(display,'devices/other/screen1'),d));
+ });
  console.log(`${passed} Firebase rules integration checks passed.`);
 }finally{await env.cleanup();}

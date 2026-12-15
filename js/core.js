@@ -43,6 +43,8 @@ export function repairRound(round, numbers, {id, operationId, client, now}) {
 export function onlineDevices(devices, now) {
   return Object.entries(devices || {}).flatMap(([uid, clients]) => Object.entries(clients || {}).filter(([,d]) => d.ready && d.version === VERSION && now-d.seenAt < 25000 && now>=d.seenAt-10000).map(([id,d])=>({...d,uid,id})));
 }
-export function canDraw({round, connected, controlling, devices, now}) {
-  return !!(connected && controlling && round && round.count < LIMIT && now >= round.revealAt && onlineDevices(devices, now).length);
+export function canDraw({round, connected, controlling, devices, now, screen}) {
+  const active=onlineDevices(devices,now);
+  const screensReady=!screen?.id||active.every(d=>d.rulesId===screen.id&&d.rulesVisible===false);
+  return !!(screensReady && !(screen?.visible && screen.roundOperation === (round?.operationId || 'none')) && connected && controlling && round && round.count < LIMIT && now >= round.revealAt && active.length);
 }
