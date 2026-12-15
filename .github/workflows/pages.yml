@@ -30,6 +30,8 @@ jobs:
           cp -r js assets _site/
           cp docs/guide.html _site/docs/
           touch _site/.nojekyll
+      - name: Package named Windows download
+        run: node scripts/package-exe.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -16,7 +16,8 @@ jobs:
       - run: dotnet run --project desktop/PolicyTests/PolicyTests.csproj -c Release
       - run: dotnet run --project desktop/AudioTests/AudioTests.csproj -c Release
       - run: dotnet publish desktop/BingoStage/BingoStage.csproj -c Release -o dist/win-x64
+      - run: Copy-Item -LiteralPath 'dist/win-x64/BingoStage.exe' -Destination 'dist/win-x64/基甸Bingo遊戲電視控制.exe'
       - uses: actions/upload-artifact@v4
         with:
           name: Bingo70-win-x64
-          path: dist/win-x64/BingoStage.exe
+          path: dist/win-x64/基甸Bingo遊戲電視控制.exe

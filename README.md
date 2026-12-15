@@ -8,7 +8,8 @@
 - 第二主持端：https://vincenttuan.github.io/bingo-70/host2.html
 - 電視端：https://vincenttuan.github.io/bingo-70/display.html
 - 操作說明：https://vincenttuan.github.io/bingo-70/docs/guide.html
-- Windows 程式：https://github.com/vincenttuan/bingo-70/releases/latest
+- Windows 程式：[基甸Bingo遊戲電視控制.exe](https://vincenttuan.github.io/bingo-70/downloads/%E5%9F%BA%E7%94%B8Bingo%E9%81%8A%E6%88%B2%E9%9B%BB%E8%A6%96%E6%8E%A7%E5%88%B6.exe)
+- ZIP／版本紀錄：https://github.com/vincenttuan/bingo-70/releases/latest
 
 ## 技術與隔離
 
@@ -55,7 +56,7 @@ dotnet run --project desktop/PolicyTests/PolicyTests.csproj -c Release
 dotnet publish desktop/BingoStage/BingoStage.csproj -c Release -o dist/win-x64
 ```
 
-產物 `BingoStage.exe` 可重新命名為「賓果電視控制.exe」。自帶 .NET 執行環境，仍需 Microsoft WebView2 Runtime。預設所有非主螢幕；單螢幕使用主螢幕。新版 EXE 由指定的一個 WebView 播放音效，與跑燈共用音訊時鐘；其餘 WebView 靜音。控制視窗的試聽按鈕使用內嵌音檔。資料在 `%LOCALAPPDATA%\GideonBingo70\Stage`。不需管理員權限。現場請確認 Windows 預設音訊輸出。
+發布檔名為「基甸Bingo遊戲電視控制.exe」；本機建置後將 `BingoStage.exe` 改為此名稱，CI 會自動複製成此發布檔名。GitHub Release 附件只保留 ASCII 名稱作為建置來源，Pages 部署會依 `scripts/package-exe.mjs` 的版本與 SHA256 核對後提供中文檔名直接下載；更新 EXE 版本時須同步更新該腳本。ZIP 內也使用完整中文檔名。自帶 .NET 執行環境，仍需 Microsoft WebView2 Runtime。預設所有非主螢幕；單螢幕使用主螢幕。新版 EXE 由指定的一個 WebView 播放音效，與跑燈共用音訊時鐘；其餘 WebView 靜音。控制視窗的試聽按鈕使用內嵌音檔。資料在 `%LOCALAPPDATA%\GideonBingo70\Stage`。不需管理員權限。現場請確認 Windows 預設音訊輸出。
 
 ## 部署
 

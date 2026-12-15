@@ -1,0 +1,11 @@
+import {mkdir,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const version='v1.0.20',name='基甸Bingo遊戲電視控制.exe';
+const sha256='878a41890fd188d7e809a91417f07b65ed923c7f00ded1fecd207ae22a03a23e';
+const response=await fetch(`https://github.com/vincenttuan/bingo-70/releases/download/${version}/Bingo70.exe`,{signal:AbortSignal.timeout(120000)});
+if(!response.ok)throw Error(`EXE download failed: ${response.status}`);
+const bytes=Buffer.from(await response.arrayBuffer());
+if(createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error('EXE SHA256 mismatch');
+await mkdir('_site/downloads',{recursive:true});
+await writeFile(`_site/downloads/${name}`,bytes);
+console.log(`Packaged ${version}: ${name} (SHA256 verified)`);
