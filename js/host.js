@@ -1,10 +1,12 @@
+import {initArchiveControls} from './archive-controls.js?v=1.0.21';
+import {resetWithArchive} from './round-archive.js?v=1.0.21';
 import {tvFeedback} from './tv-control.js?v=1.0.20';
 import {initRulesControls} from './rules-controls.js?v=1.0.19';
 import {initHost2Approvals} from './host2-approvals.js?v=1.0.11';
-import {connect,explain} from './backend.js?v=1.0.11';
+import {connect,explain} from './backend.js?v=1.0.21';
 import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.17';
 const $=id=>document.getElementById(id), client=crypto.randomUUID();
-let screenRequest=null,rulesControls,screen=null,approvals=null, backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
+let archives=null,screenRequest=null,rulesControls,screen=null,approvals=null, backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
 const controlling=()=>authorized&&control?.uid===backend.user()?.uid&&control?.client===client;
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
 function confirmAction(title,text){$('confirm-title').textContent=title;$('confirm-text').textContent=text;$('confirm').showModal();return new Promise(resolve=>{const done=v=>{$('confirm').close();$('accept').onclick=null;$('cancel').onclick=null;resolve(v);};$('accept').onclick=()=>done(true);$('cancel').onclick=()=>done(false);$('confirm').oncancel=e=>{e.preventDefault();done(false);};});}
@@ -22,14 +24,16 @@ async function claim(force=false){
 }
 async function changeRound(reset=false){
  requireControl();if(!reset&&(rulesControls?.visible()||rulesControls?.pending))throw Error('請先關閉遊戲規則，再抽下一號。');const issuedAt=backend.now(), operationId=crypto.randomUUID(), oldId=round?.id, oldCount=round?.count, id=crypto.randomUUID();let failure='操作狀態已改變，請查看最新進度';
- const result=await backend.transact('round',current=>{
+ const apply=current=>{
    if(!controlling()||backend.now()-issuedAt>8000){failure='操作已過期，請核對進度後重試';return;}
    if(!reset&&(rulesControls?.visible()||rulesControls?.waitingForTv())){failure='請等待規則關閉並確認電視恢復號碼畫面';return;}
    if(current?.operationId===operationId)return current;
    if(current?.id!==oldId||current?.count!==oldCount)return;
    try{return reset?newRound({id,operationId,client,now:issuedAt}):drawRound(current,{operationId,client,now:issuedAt,duration:settings.duration});}catch(e){failure=e.message;return;}
- });
+ };
+ const result=reset?await resetWithArchive(backend,round,apply):await backend.transact('round',apply);
  if(!result.committed)throw Error(failure);
+ if(reset)archives?.refresh();
 }
 async function command(action){
  requireControl();const c={id:crypto.randomUUID(),action,client,issuedAt:backend.now()};
@@ -92,14 +96,16 @@ function paint(){
  $('devices').replaceChildren();if(!active.length)$('devices').textContent='尚無顯示端就緒';active.forEach((d,i)=>{const e=document.createElement('div');e.className='device-row';const a=document.createElement('span');a.textContent=`${d.kind==='exe'?'EXE 螢幕':'瀏覽器'} ${i+1}`;const b=document.createElement('span');b.textContent=`${d.roundId===round?.id&&d.count===visible.length?'進度已同步':'等待同步'} · ${d.audio?'音效可用':'靜音'}`;e.append(a,b);$('devices').append(e);});}
 }
 async function session(){
+ archives?.close();archives=null;
  approvals?.close();approvals=null;
  $('repair-dialog').close();
  unsub.forEach(fn=>fn());unsub=[];authorized=false;control=null;devices={};round=null;screen=null;
  if(backend.user()){
    if(!await backend.allowed()){$('login-error').textContent='此 Google 帳號沒有主持權限。請改用已授權帳號。';await backend.logout();return;}
    authorized=true;$('account').textContent=backend.user().email;
+   archives=initArchiveControls({backend,getRound:()=>round,onError:e=>toast(explain(e))});
    approvals=initHost2Approvals({backend,client,controlling,getControl:()=>control,runAction:action,onError:e=>toast(explain(e))});
-   for(const [path,fn] of [['rulesScreen',v=>screen=v],['round',v=>round=v],['control',v=>control=v],['devices',v=>devices=v||{}],['settings',v=>{settings={duration:3000,sound:true,volume:65,...v};$('duration').value=settings.duration;$('sound').checked=settings.sound;$('volume').value=settings.volume;}]])unsub.push(backend.watch(path,v=>{fn(v);paint();},e=>toast(explain(e))));
+   for(const [path,fn] of [['rulesScreen',v=>screen=v],['round',v=>{round=v;archives?.paint();}],['control',v=>control=v],['devices',v=>devices=v||{}],['settings',v=>{settings={duration:3000,sound:true,volume:65,...v};$('duration').value=settings.duration;$('sound').checked=settings.sound;$('volume').value=settings.volume;}]])unsub.push(backend.watch(path,v=>{fn(v);paint();},e=>toast(explain(e))));
  }
  $('login-panel').hidden=authorized;$('controls').hidden=!authorized;paint();
 }
@@ -111,7 +117,7 @@ $('login').onclick=()=>action(async()=>{$('login-error').textContent='';try{awai
 $('logout').onclick=()=>action(async()=>{if(controlling()&&backend.connected())await backend.transact('control',c=>c?.client===client?null:undefined);await backend.logout();});
 $('takeover').onclick=()=>action(async()=>{if(!control||await confirmAction('接手主持','原裝置將停止操作。已開出的號碼與本局進度會保留。'))await claim(true);});
 $('draw').onclick=()=>action(()=>changeRound(false));
-$('reset').onclick=()=>action(async()=>{if(!round||await confirmAction('重新開局','將清除本局所有開出紀錄，電視同步回到等待畫面。請確認玩家已準備好新的一局。'))await changeRound(true);});
+$('reset').onclick=()=>action(async()=>{if(!round||await confirmAction('重新開局','會先自動保存本局完整紀錄，再開始新局。保存失敗時不會清除進度。請確認玩家已準備好新的一局。'))await changeRound(true);});
 for(const [id,cmd] of [['celebrate','celebrate'],['sound-test','test'],['black','black'],['show','show'],['tv-close','tv-close'],['tv-restore','tv-show']])$(id).onclick=()=>action(()=>command(cmd));
 for(const id of ['duration','sound','volume'])$(id).onchange=()=>action(async()=>{requireControl();await backend.set('settings',{duration:+$('duration').value,sound:$('sound').checked,volume:+$('volume').value,client,issuedAt:backend.now()});});
 try{

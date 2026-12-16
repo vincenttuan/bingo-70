@@ -23,6 +23,13 @@ export async function connect(role) {
     watch:(path,fn,error)=>d.onValue(d.ref(db,path),s=>fn(s.val()),error),
     async transact(path, fn) { return d.runTransaction(d.ref(db,path),fn,{applyLocally:false}); },
     set:(path,value)=>d.set(d.ref(db,path),value),
+    async listArchives({start,end,cursor,limit=50}) {
+      const constraints=[d.orderByChild('round/startedAt'),d.startAt(start),cursor?d.endBefore(cursor.time,cursor.key):d.endAt(end),d.limitToLast(limit+1)];
+      const snapshot=await d.get(d.query(d.ref(db,'roundArchives'),...constraints));
+      const entries=[];snapshot.forEach(child=>entries.push([child.key,child.val()]));
+      const page=entries.slice(-limit),first=page[0];
+      return {records:Object.fromEntries(page),hasMore:entries.length>limit,cursor:first?{time:first[1].round.startedAt,key:first[0]}:null};
+    },
     timestamp:()=>d.serverTimestamp(),
     disconnectRemove:path=>d.onDisconnect(d.ref(db,path)).remove(),
     connection:fn=>d.onValue(d.ref(db,'.info/connected'),s=>fn(!!s.val()))
@@ -44,6 +51,7 @@ function demo(role) {
     login:async()=>{user=demoHost();if(stageAuth){localStorage.setItem(authKey,'1');notifyAuth();channel.postMessage('auth');}},logout:async()=>{user=null;if(stageAuth){localStorage.removeItem(authKey);notifyAuth();channel.postMessage('auth');}else location.reload();},authChanged:fn=>{authListeners.add(fn);queueMicrotask(()=>fn(user));return()=>authListeners.delete(fn);},
     watch(path,fn){if(!listeners.has(path))listeners.set(path,new Set());listeners.get(path).add(fn);queueMicrotask(()=>{const v=value(path);snapshots.set(path,JSON.stringify(v));fn(v);});return()=>listeners.get(path).delete(fn);},
     async transact(path,fn){return navigator.locks.request(key,()=>{const next=fn(value(path));if(next===undefined)return{committed:false};save(path,next);return{committed:true,snapshot:{val:()=>next}};});},
+    async listArchives({start,end,cursor,limit=50}){const entries=Object.entries(value('roundArchives')||{}).filter(([key,v])=>v.round.startedAt>=start&&v.round.startedAt<=end&&(!cursor||v.round.startedAt<cursor.time||(v.round.startedAt===cursor.time&&key<cursor.key))).sort(([a,x],[b,y])=>x.round.startedAt-y.round.startedAt||a.localeCompare(b));const page=entries.slice(-limit),first=page[0];return {records:Object.fromEntries(page),hasMore:entries.length>limit,cursor:first?{time:first[1].round.startedAt,key:first[0]}:null};},
     set:async(path,val)=>save(path,val),timestamp:()=>Date.now(),disconnectRemove:async()=>{},connection:fn=>{queueMicrotask(()=>fn(true));return()=>{};}};
 }
 export function explain(error) {

@@ -2,6 +2,7 @@ import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/ru
 import {ref,set,get,runTransaction,onValue,serverTimestamp} from 'firebase/database';
 import {readFile} from 'node:fs/promises';
 import {newRound,drawRound,repairRound} from '../js/core.js';
+import {archiveRecord} from '../js/round-archive.js';
 const env=await initializeTestEnvironment({projectId:'demo-bingo-70',database:{host:'127.0.0.1',port:9010,rules:await readFile(new URL('../firebase/database.rules.json',import.meta.url),'utf8')}});
 const phone=env.authenticatedContext('phone',{firebase:{sign_in_provider:'anonymous'}}).database();
 const phone2=env.authenticatedContext('phone2',{firebase:{sign_in_provider:'anonymous'}}).database();
@@ -43,7 +44,7 @@ try{
  });
  await check('publisher can take over without clearing round',async()=>{await assertSucceeds(set(ref(publisher,'control'),control('publisher','gideonwarriors.publisher@gmail.com','b')));await assertFails(set(ref(host,'round'),newRound({id:'old-host-reset',operationId:'bad',client:'a',now:Date.now()})));});
  await check('previous tab of same host cannot use stale client ID',()=>assertFails(set(ref(publisher,'round'),newRound({id:'bad-client',operationId:'bad',client:'a',now:Date.now()}))));
- await check('new controller can reset and clear history',()=>assertSucceeds(set(ref(publisher,'round'),newRound({id:'r2',operationId:'reset2',client:'b',now:Date.now()}))));
+ await check('new controller can archive then reset and clear history',async()=>{const current=(await get(ref(publisher,'round'))).val();await assertSucceeds(set(ref(publisher,'roundArchives/'+current.id),archiveRecord(current,serverTimestamp(),'publisher')));await assertSucceeds(set(ref(publisher,'round'),newRound({id:'r2',operationId:'reset2',client:'b',now:Date.now()})));});
  await check('display can report only own readiness',async()=>{const d={seenAt:Date.now(),ready:true,version:'1.0.0',roundId:'r2',count:0,audio:true,kind:'browser'};await assertSucceeds(set(ref(display,'devices/tv/screen1'),d));await assertFails(set(ref(display,'devices/other/screen1'),d));await assertFails(set(ref(display,'devices/tv/screen1'),{...d,extra:'x'}));await assertSucceeds(set(ref(display,'devices/tv/screen1'),null));});
  await check('controller settings validated and display writes rejected',async()=>{const s={duration:3000,sound:true,volume:65,client:'b',issuedAt:Date.now()};await assertSucceeds(set(ref(publisher,'settings'),s));await assertFails(set(ref(publisher,'settings'),{...s,volume:999}));await assertFails(set(ref(display,'settings'),s));});
  await check('commands require controller, whitelist and fresh time',async()=>{const c={id:'cmd1',client:'b',action:'test',issuedAt:Date.now()};await assertSucceeds(set(ref(publisher,'command'),c));await assertFails(set(ref(publisher,'command'),{...c,action:'execute'}));await assertFails(set(ref(publisher,'command'),{...c,issuedAt:Date.now()-60000}));await assertFails(set(ref(stranger,'command'),c));});
@@ -253,6 +254,7 @@ try{
   await assertSucceeds(set(ref(publisher,'rulesScreen'),await screenState(true,'publisher')));await assertFails(set(ref(host,'rulesScreen'),stale));
  });
  await check('new round dismisses old rules and permits drawing; rules can be shown before the first round',async()=>{
+  const current=(await get(ref(publisher,'round'))).val();await assertSucceeds(set(ref(publisher,'roundArchives/'+current.id),archiveRecord(current,serverTimestamp(),'publisher')));
   const reset=newRound({id:'new-rules-round',operationId:'new-rules-op',client:'publisher-new',now:Date.now()});
   await assertSucceeds(set(ref(publisher,'round'),reset));await assertSucceeds(set(ref(host,'round'),drawRound(reset,{operationId:'new-rules-draw',client:'host',now:Date.now(),duration:3000,pick:()=>0})));
   await seed('round',null);await assertSucceeds(set(ref(host,'rulesScreen'),await screenState(true,'host')));
