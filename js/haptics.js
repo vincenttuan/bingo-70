@@ -1,6 +1,8 @@
 // One short pulse for an intentional action; unsupported devices stay fully usable.
+const installedRoots=new WeakSet();
 export function installHaptics(root=document,device=navigator){
- if(typeof device.vibrate!=='function')return;
+ if(typeof device.vibrate!=='function'||installedRoots.has(root))return;
+ installedRoots.add(root);
  const clickControls='button,summary,a[href],[role="button"],input[type="button"],input[type="submit"],input[type="reset"]';
  const changedControls='select,input[type="checkbox"],input[type="radio"],input[type="range"]';
  function feedback(event,selector){

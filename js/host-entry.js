@@ -1,6 +1,4 @@
 import {bootHost,externalHostUrl} from './host-browser.js?v=1.0.10';
-import {installHaptics} from './haptics.js?v=1.0.15';
-installHaptics();
 const $=id=>document.getElementById(id), url=externalHostUrl(location.href);
 $('external-open').href=url;
 $('external-url').value=url;
