@@ -1,3 +1,4 @@
+const dateFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
 export function archiveRecord(round, savedAt, savedBy) {
   if (!round?.id || !round.operationId) throw Error('沒有可保存的場次');
   return {round: JSON.parse(JSON.stringify(round)), savedAt, savedBy};
@@ -28,7 +29,7 @@ export function archiveRows(records, current, bounds) {
     .sort((a,b)=>b.round.startedAt-a.round.startedAt || b.round.id.localeCompare(a.round.id));
 }
 export function localTime(time) {
-  return time == null ? '—' : new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(time);
+  return time == null ? '—' : dateFormatter.format(time);
 }
 export function numbers(round) {
   return Object.entries(round.history||{}).sort(([a],[b])=>Number(a)-Number(b)).map(([,n])=>n);

@@ -1,4 +1,4 @@
-import {archiveRows,archiveCsv,dateBounds,localTime,numbers} from './round-archive.js?v=1.0.21';
+import {archiveRows,archiveCsv,dateBounds,localTime,numbers} from './round-archive.js?v=1.0.23';
 export function initArchiveControls({backend,getRound,onError}) {
   const $=id=>document.getElementById(id);
   let failure='',records={},cursor=null,hasMore=false,loading=false,closed=false,generation=0,rows=[];

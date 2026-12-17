@@ -1,5 +1,5 @@
-import {rulesVisible,rulesUpdate,rulesFeedback} from './rules-screen.js?v=1.0.17';
-import {explain} from './backend.js?v=1.0.16';
+import {rulesVisible,rulesUpdate,rulesFeedback} from './rules-screen.js?v=1.0.23';
+import {explain} from './backend.js?v=1.0.23';
 
 export function initRulesControls({backend,getState,onChange,onError,confirmShow=true}){
   const $=id=>document.getElementById(id);let pending=false;

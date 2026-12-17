@@ -3,7 +3,8 @@ export function exeScreens(devices,now){
 }
 export function tvFeedback(devices,now,request){
   const all=exeScreens(devices,now),supported=all.filter(d=>d.screenControl===true),online=supported.filter(d=>d.online);
-  const confirmed=request?request.targets.filter(key=>online.some(d=>d.key===key&&d.screenCommandId===request.id&&d.screenVisible===(request.action==='tv-show'))).length:0;
+  const byKey=new Map(online.map(d=>[d.key,d]));
+  const confirmed=request?request.targets.filter(key=>{const d=byKey.get(key);return d&&d.screenCommandId===request.id&&d.screenVisible===(request.action==='tv-show');}).length:0;
   return {supported,visible:online.filter(d=>d.screenVisible===true).length,hidden:online.filter(d=>d.screenVisible===false).length,legacy:all.filter(d=>d.online&&!d.screenControl).length,confirmed};
 }
 export function nativeScreenCommand(command,{native,supported,now}){

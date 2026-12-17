@@ -1,15 +1,15 @@
-import {nativeScreenCommand} from './tv-control.js?v=1.0.20';
-import {rulesVisible} from './rules-screen.js?v=1.0.17';
-import {connect,explain} from './backend.js';
-import {visibleNumbers,VERSION} from './core.js';
-import {wheelPosition} from './wheel.js?v=1.0.8';
+import {nativeScreenCommand} from './tv-control.js?v=1.0.23';
+import {rulesVisible} from './rules-screen.js?v=1.0.23';
+import {connect,explain} from './backend.js?v=1.0.23';
+import {visibleNumbers,visibleRoundView,VERSION} from './core.js?v=1.0.23';
+import {wheelPosition,paintWheelLights} from './wheel.js?v=1.0.23';
 import {Sound} from './sound.js?v=1.0.8';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), native=!!window.chrome?.webview&&params.get('native')==='1',webAudio=!native||params.get('sound')==='web', sound=new Sound(), client=crypto.randomUUID();
 let nativeScreenControl=false,screenCommandId='none',backend,screen=null,rulesShown=false,round=null,drawAudio=null,settings={sound:true,volume:65},operation='',paintKey='',rollingStarted=false,lastCommand='',black=false,stageActive=true,celebrationTimer,reportedCount=-1,nativeAudio=params.get('audio')==='1',devicePath,heartbeat,enablingAudio=false;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const wheelCells=[];let lit=-1;
+const wheelCells=[];let lit=null;
 for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='wheel-cell';c.textContent=n;const angle=((n-1)%35)*Math.PI*2/35-Math.PI/2,r=n<=35?46:35;c.style.left=(50+Math.cos(angle)*r)+'%';c.style.top=(50+Math.sin(angle)*r)+'%';wheelCells.push(c);$('wheel-track').append(c);}
-function light(index,chasing=false){if(index===lit)return;wheelCells.forEach((c,i)=>{c.classList.toggle('active',i===index);c.classList.toggle('trail',chasing&&index!==null&&[1,2].includes((index-i+70)%70));});lit=index;}
+function light(index,chasing=false){lit=paintWheelLights(wheelCells,lit,index,chasing);}
 const cells=[];for(let n=1;n<=70;n++){const c=document.createElement('div');c.className='cell';c.textContent=n;cells.push(c);$('grid').append(c);}
 function post(message){if(native)window.chrome.webview.postMessage(message);}
 function audio(kind,duration){if(rulesShown||!settings.sound||settings.volume<=0||black||!stageActive)return false;if(!webAudio){post({type:'sound',kind,duration:duration||0,volume:settings.volume/100});return true;}sound.volume=settings.volume/100;drawAudio=null;return sound.play(kind,duration);}
@@ -30,10 +30,10 @@ function startDrawAudio(){
  else audio('roll',round.revealAt-backend.now());
 }
 function animate(time){
- if(backend){const now=backend.now(),rolling=round&&now<round.revealAt,numbers=visibleNumbers(round,now),current=numbers.at(-1),key=JSON.stringify([round?.id,numbers,!!rolling]);
+ if(backend){const now=backend.now(),rolling=round&&now<round.revealAt,view=visibleRoundView(round,now),numbers=view.numbers,current=view.current,key=view;
  if(rolling){if(!rollingStarted){rollingStarted=true;}if(!drawAudio||performance.now()>=drawAudio.visualAt){if(!$('stage').dataset.animationStartAt)$('stage').dataset.animationStartAt=String(performance.now());$('stage').className='stage rolling';const cursor=wheelPosition(round,now);light(reducedMotion.matches?null:cursor,true);$('number').textContent=reducedMotion.matches?'…':cursor+1;$('number').className='number';$('caption').textContent='幸運跑燈 · 即將揭曉';$('wheel-label').textContent='幸運跑燈中';}}
  if(key!==paintKey){paintKey=key;if(!rolling){light(current?current-1:null);$('wheel-label').textContent=current?'本次開獎號碼':'等待主持人開獎';$('number').textContent=current||'—';$('number').className='number'+(current?'':' wait');$('caption').textContent=current?(numbers.length===70?'本局號碼已全部開出':`第 ${numbers.length} 個號碼，記得劃記！`):'準備好你的賓果卡';$('stage').className='stage';if(rollingStarted){rollingStarted=false;$('stage').classList.add('reveal');if(!drawAudio)audio('reveal');drawAudio=null;}}
- wheelCells.forEach((c,i)=>c.classList.toggle('drawn',numbers.includes(i+1)));$('count').textContent=numbers.length;$('remaining').textContent=70-numbers.length;for(let i=0;i<70;i++){cells[i].className='cell'+(numbers.includes(i+1)?' hit':'')+(current===i+1?' latest':'');cells[i].setAttribute('aria-label',`${i+1} 號${numbers.includes(i+1)?' 已開出':''}`);}
+ wheelCells.forEach((c,i)=>c.classList.toggle('drawn',view.hasNumber(i+1)));$('count').textContent=numbers.length;$('remaining').textContent=70-numbers.length;for(let i=0;i<70;i++){cells[i].className='cell'+(view.hasNumber(i+1)?' hit':'')+(current===i+1?' latest':'');cells[i].setAttribute('aria-label',`${i+1} 號${view.hasNumber(i+1)?' 已開出':''}`);}
  $('recent').replaceChildren();const label=document.createElement('span');label.className='recent-label';label.textContent=numbers.length?'最近開出':'一起期待幸運號碼';$('recent').append(label);for(const n of numbers.slice(-5)){const span=document.createElement('span');span.textContent=n;$('recent').append(span);}}
  if(numbers.length!==reportedCount){reportedCount=numbers.length;report();}
  }

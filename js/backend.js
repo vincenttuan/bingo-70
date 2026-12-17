@@ -1,4 +1,4 @@
-import {VERSION, isHostClaims} from './core.js';
+import {VERSION, isHostClaims} from './core.js?v=1.0.23';
 import {firebaseConfig} from './config.js';
 const sdk = 'https://www.gstatic.com/firebasejs/11.10.0/';
 export async function connect(role) {

@@ -1,10 +1,10 @@
-import {initArchiveControls} from './archive-controls.js?v=1.0.21';
-import {resetWithArchive} from './round-archive.js?v=1.0.21';
-import {tvFeedback} from './tv-control.js?v=1.0.20';
-import {initRulesControls} from './rules-controls.js?v=1.0.19';
-import {initHost2Approvals} from './host2-approvals.js?v=1.0.11';
-import {connect,explain} from './backend.js?v=1.0.21';
-import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.17';
+import {initArchiveControls} from './archive-controls.js?v=1.0.23';
+import {resetWithArchive} from './round-archive.js?v=1.0.23';
+import {tvFeedback} from './tv-control.js?v=1.0.23';
+import {initRulesControls} from './rules-controls.js?v=1.0.23';
+import {initHost2Approvals} from './host2-approvals.js?v=1.0.23';
+import {connect,explain} from './backend.js?v=1.0.23';
+import {newRound,drawRound,repairRound,visibleNumbers,onlineDevices,canDraw} from './core.js?v=1.0.23';
 const $=id=>document.getElementById(id), client=crypto.randomUUID();
 let archives=null,screenRequest=null,rulesControls,screen=null,approvals=null, backend, round=null, control=null, devices={}, settings={duration:3000,sound:true,volume:65}, busy=false, authorized=false, unsub=[], lastPaint='', toastTimer, repairBase=null, repairSelection=[], repairError='';
 const controlling=()=>authorized&&control?.uid===backend.user()?.uid&&control?.client===client;
@@ -56,14 +56,15 @@ function paintRepair(){
  if(!$('repair-dialog').open)return;
  const stale=repairBase!==(round?.operationId||null), rolling=round&&backend.now()<round.revealAt, locked=busy||!backend.connected()||!controlling()||rolling;
  $('repair-status').textContent=!controlling()?'主持權已變更，請關閉後重新接手主持。':!backend.connected()?'連線中斷，恢復連線後才能儲存。':stale?'雲端進度已改變，請重新載入紀錄後再設定。':rolling?'請等待號碼揭曉。':repairError||`已選 ${repairSelection.length} 個號碼 · 剩餘 ${70-repairSelection.length} 個`;
- for(let i=0;i<70;i++){repairButtons[i].disabled=!!locked||stale;repairButtons[i].setAttribute('aria-pressed',String(repairSelection.includes(i+1)));}
+ const selected=new Set(repairSelection);
+ for(let i=0;i<70;i++){repairButtons[i].disabled=!!locked||stale;repairButtons[i].setAttribute('aria-pressed',String(selected.has(i+1)));}
  $('repair-save').disabled=!!locked||stale;$('repair-reload').disabled=!!locked;
  $('repair-selected').textContent=repairSelection.length?'開出順序：'+repairSelection.join(' → '):'尚未選取號碼。儲存後將清空本局開獎紀錄。';
 }
 async function saveRepair(){
  repairError='';requireControl();const expected=repairBase,numbers=[...repairSelection];
  if(expected!==(round?.operationId||null))throw Error('進度已改變，請重新載入紀錄');
- const before=visibleNumbers(round,backend.now()),added=numbers.filter(n=>!before.includes(n)),removed=before.filter(n=>!numbers.includes(n));
+ const before=visibleNumbers(round,backend.now()),beforeSet=new Set(before),afterSet=new Set(numbers),added=numbers.filter(n=>!beforeSet.has(n)),removed=before.filter(n=>!afterSet.has(n));
  const description=`儲存後共 ${numbers.length} 個已開號碼。補登：${added.join('、')||'無'}；取消：${removed.join('、')||'無'}。電視會立即更新，後續抽號會排除已選號碼。`;
  if(!await confirmAction('確認修復開獎紀錄',description))return;
  requireControl();const issuedAt=backend.now(),operationId=crypto.randomUUID(),id=crypto.randomUUID();let failure='進度已改變，請重新載入紀錄後再修復';

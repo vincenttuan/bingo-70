@@ -1,4 +1,4 @@
-import {canDraw,drawRound} from './core.js?v=1.0.17';
+import {canDraw,drawRound} from './core.js?v=1.0.23';
 export const GRANT_MS=43100000;
 export function grantActive(grant,control,now){
   return !!(grant&&control&&grant.expiresAt>now&&grant.controllerUid===control.uid&&grant.controllerClient===control.client&&grant.controllerIssuedAt===control.issuedAt);

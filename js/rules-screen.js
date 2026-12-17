@@ -1,4 +1,4 @@
-import {onlineDevices} from './core.js?v=1.0.17';
+import {onlineDevices} from './core.js?v=1.0.23';
 
 export const roundRevision=round=>round?.operationId||'none';
 export function rulesVisible(screen,round){

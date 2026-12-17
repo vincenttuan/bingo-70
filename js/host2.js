@@ -1,7 +1,7 @@
-import {initRulesControls} from './rules-controls.js?v=1.0.19';
-import {connect,explain} from './backend.js?v=1.0.16';
-import {visibleNumbers,canDraw,onlineDevices} from './core.js?v=1.0.17';
-import {grantActive,secondaryDraw,trackHost2Presence} from './host2-core.js?v=1.0.17';
+import {initRulesControls} from './rules-controls.js?v=1.0.23';
+import {connect,explain} from './backend.js?v=1.0.23';
+import {visibleNumbers,canDraw,onlineDevices} from './core.js?v=1.0.23';
+import {grantActive,secondaryDraw,trackHost2Presence} from './host2-core.js?v=1.0.23';
 import {watchStageIdentity} from './host2-identity.js?v=1.0.16';
 const $=id=>document.getElementById(id),client=crypto.randomUUID();
 let rulesControls,screen=null,backend,hostBackend,authorizedHost=false,checkingIdentity=true,identityKey=null,identityEmail='',grant=null,control=null,round=null,devices={},settings={duration:3000},busy=false,requested=false,protectedStops=[],watching=false,epoch=0;
